@@ -6,6 +6,7 @@ const path = require('path');
 const os = require('os');
 const crypto = require('crypto');
 const { execFileSync } = require('child_process');
+const { withAsarIntegrity, readRegularNoFollow, writeFileReplacing } = require('./src/asar_integrity');
 const runLock = require('./src/run_lock');
 
 const DIR = __dirname;
@@ -560,7 +561,13 @@ function safeReplaceFile(src, dst, mode, uid, gid, { atomicRequired = false, exp
             throw denied;
         }
         if (error.code === 'EPERM' || error.code === 'EXDEV' || error.code === 'EACCES') {
-            let replaced = false;
+            let plist;
+    let journal;
+    const finishJournal = () => {
+        if (journal) forgetRecovery(stateDir, pendingAsarRecoveryPath(stateDir, appPath), path.dirname(journal));
+        journal = null;
+    };
+    let replaced = false;
             // 1. Try copyFileSync
             try {
                 if (fs.existsSync(dst)) setModeNoFollow(dst, 0o644);
@@ -747,9 +754,47 @@ function writeAsarRecoveryReceipt(stateDir, receipt, record) {
     }
 }
 
-function savePendingAsarRecovery(appInfo, stateDir, expectedLiveHash, recoveryBytes) {
+// Pin Contents before staging. All plist operations use a relative name inside this directory.
+function plistDirectory({ appPath, asarPath }, platform, appStat) {
+    const dir = path.join(appPath, 'Contents');
+    if (platform !== 'darwin' || asarPath !== path.join(dir, 'Resources', 'app.asar')) return null;
+    const st = appStat
+        ? runLock.inDirNoFollow(appPath, here => here.ino === appStat.ino && here.dev === appStat.dev,
+            () => fs.lstatSync('Contents'))
+        : fs.lstatSync(dir);
+    if (!st.isDirectory()) throw new Error('無法確認 Contents 目錄。');
+    return fn => runLock.inDirNoFollow(dir, here => here.ino === st.ino && here.dev === st.dev, fn);
+}
+
+function planPlistUpdate(inContents, archive) {
+    if (!inContents) return null;
+    const { content } = inContents(() => readRegularNoFollow('Info.plist'));
+    const text = content.toString('utf8');
+    const updated = withAsarIntegrity(text, () => archive);
+    if (updated === text) return null;
+    return { original: content, updated: Buffer.from(updated) };
+}
+
+function replacePlist(inContents, expectedHash, content) {
+    inContents(fd => {
+        const current = readRegularNoFollow('Info.plist');
+        if (current.content.equals(content)) return;
+        if (digest(current.content) !== expectedHash) throw new Error('Info.plist 已改變，保留現有內容。');
+        writeFileReplacing('Info.plist', content, current.st, { mode: current.st.mode & 0o7777, sync: true });
+        fs.fsyncSync(fd);
+    });
+}
+
+function forgetRecovery(stateDir, receipt, directory) {
+    fs.unlinkSync(receipt);
+    fsyncDirectory(stateDir);
+    try { removeTree(directory); }
+    catch (error) { log('已完成復原，舊復原副本待清理：' + error.message); }
+}
+
+function savePendingAsarRecovery(appInfo, stateDir, expectedLiveHash, recoveryBytes, plist = null) {
     const { appPath, asarPath } = appInfo;
-    if (digest(fs.readFileSync(asarPath)) !== expectedLiveHash) return null;
+    if (digest(fs.readFileSync(asarPath)) !== (plist ? digest(recoveryBytes) : expectedLiveHash)) return null;
     const receipt = pendingAsarRecoveryPath(stateDir, appPath);
     if (fs.existsSync(receipt)) throw new Error('已有待恢復 ASAR 紀錄，停止覆寫復原依據。');
     const recoveryDir = fs.mkdtempSync(path.join(stateDir, 'recovery-'));
@@ -763,7 +808,9 @@ function savePendingAsarRecovery(appInfo, stateDir, expectedLiveHash, recoveryBy
     }
     fsyncDirectory(recoveryDir);
     const record = {
-        schema: 1, appPath, asarPath, expectedLiveHash,
+        schema: 1, appPath, asarPath, expectedLiveHash, ...(plist && { plist: {
+            original: plist.original.toString('base64'), updatedHash: digest(plist.updated)
+        } }),
         recoverHash: digest(bytes), recoveryDir: path.basename(recoveryDir)
     };
     writeAsarRecoveryReceipt(stateDir, receipt, record);
@@ -771,7 +818,8 @@ function savePendingAsarRecovery(appInfo, stateDir, expectedLiveHash, recoveryBy
     return saved;
 }
 
-function resumePendingAsarRecovery(appInfo, stateDir, exchange = exchangeAsar) {
+function resumePendingAsarRecovery(appInfo, stateDir, exchange = exchangeAsar,
+    inContents = plistDirectory(appInfo, process.platform), sign = signApp, appStat = null) {
     const { appPath, asarPath } = appInfo;
     const receipt = pendingAsarRecoveryPath(stateDir, appPath);
     if (!fs.existsSync(receipt)) return false;
@@ -834,10 +882,12 @@ function resumePendingAsarRecovery(appInfo, stateDir, exchange = exchangeAsar) {
                 throw new Error('ASAR 復原後驗證失敗，保留復原紀錄。');
             }
         }
-        fs.unlinkSync(receipt);
-        fsyncDirectory(stateDir);
-        try { removeTree(recoveryDir); }
-        catch (cleanupError) { log('已完成復原，舊復原副本待清理：' + cleanupError.message); }
+        if (record.plist) {
+            replacePlist(inContents, record.plist.updatedHash, Buffer.from(record.plist.original, 'base64'));
+            if (stageDir) { removeTree(stageDir); stageDir = null; }
+            sign(appPath, fs.statSync(asarPath), { appStat });
+        }
+        forgetRecovery(stateDir, receipt, recoveryDir);
         log('ASAR 已恢復至已驗證的版本，重新執行繁體中文套用。');
         return true;
     } finally {
@@ -897,19 +947,20 @@ function signApp(appPath, _sourceStat, { asRoot = ROOT, exec = execFileSync, app
 function checkAndLocalizeApp(appInfo, {
     stateDir = path.join(DIR, '.watcher-state'), build = buildArchive,
     sign = signApp, wait = waitForStableFile, recipe = recipeHash(),
-    currentVersion = getLocalPackageVersion(), exchange = exchangeAsar
+    currentVersion = getLocalPackageVersion(), exchange = exchangeAsar, asRoot = ROOT
 } = {}) {
     const { appPath, asarPath } = appInfo;
     ensureRegularTarget(asarPath);
     // root 之後搬進或換入 Resources 的檔案，都要落在這裡記下的同一個目錄；簽章對象也要是這裡記下的同一個 App 資料夾
     const resourcesStat = ROOT ? fs.statSync(path.dirname(asarPath)) : null;
     if (resourcesStat) exchange = exchangeInResources(exchange, asarPath, resourcesStat);
-    const appStat = ROOT ? fs.lstatSync(appPath) : null;
+    const appStat = asRoot ? fs.lstatSync(appPath) : null;
+    const inContents = plistDirectory(appInfo, process.platform, appStat);
     wait(asarPath);
     const currentStat = fs.statSync(asarPath);
     ensureAccessibleDir(stateDir, currentStat.uid, currentStat.gid);
     cleanStaleStageDirs(stateDir);
-    const resumed = resumePendingAsarRecovery(appInfo, stateDir, exchange);
+    const resumed = resumePendingAsarRecovery(appInfo, stateDir, exchange, inContents, sign, appStat);
     if (resumed === 'locked') {
         log('另有守護程序正在恢復 ASAR，略過本輪。');
         return false;
@@ -954,6 +1005,12 @@ function checkAndLocalizeApp(appInfo, {
     if (!release) { log('已有守護程序執行中，略過。'); return false; }
     let stageDir;
     let replacementDir;
+    let plist;
+    let journal;
+    const finishJournal = () => {
+        if (journal) forgetRecovery(stateDir, pendingAsarRecoveryPath(stateDir, appPath), path.dirname(journal));
+        journal = null;
+    };
     let replaced = false;
     let resultHash;
     let retainReplacementDir = false;
@@ -1020,10 +1077,16 @@ function checkAndLocalizeApp(appInfo, {
             throw new Error('既有繁中 ASAR 缺少官方原始備份，拒絕繼續覆寫。');
         }
         if (digest(fs.readFileSync(asarPath)) !== originalHash) throw new Error('置換前官方包已更新，取消套用。');
+        plist = planPlistUpdate(inContents, result);
+        if (plist) {
+            journal = savePendingAsarRecovery(appInfo, stateDir, resultHash, original, plist);
+            if (!journal) throw new Error('建立復原紀錄前官方包已更新。');
+        }
         try {
             exchangeCheckedAsar(candidate, asarPath, path.join(replacementDir, 'previous.asar'),
                 originalHash, resultHash, exchange);
         } catch (swapError) {
+            finishJournal();
             if (swapError.concurrentRecovery) {
                 retainReplacementDir = true;
                 log('官方更新競爭：原始 ASAR 保留在 ' + swapError.concurrentRecovery + '。');
@@ -1047,12 +1110,14 @@ function checkAndLocalizeApp(appInfo, {
                 replacementDir = null;
             } catch {}
         }
+        if (plist) replacePlist(inContents, digest(plist.original), plist.updated);
         sign(appPath, sourceStat, { appStat });
         if (digest(fs.readFileSync(asarPath)) !== resultHash) {
             throw new Error('簽署期間官方 app.asar 已更新，保留較新檔案並取消本輪收據。');
         }
         writeStateFile(stateDir, statePath, { recipe, output: digest(result), updatedAt: new Date().toISOString() },
             sourceStat.uid, sourceStat.gid);
+        finishJournal();
         cleanElectronCache(sourceStat ? sourceStat.uid : null, sourceStat ? sourceStat.gid : null);
         log('繁中套件已套用並驗證；已開啟的視窗須重新啟動後載入。');
         return true;
@@ -1089,11 +1154,18 @@ function checkAndLocalizeApp(appInfo, {
                 if (createdRollbackDir) {
                     try { removeTree(rollbackDir); } catch {}
                 }
+                if (plist) replacePlist(inContents, digest(plist.updated), plist.original);
                 sign(appPath, sourceStat, { appStat });
+                finishJournal();
                 log('套用未通過，已還原原始 app.asar。');
             } catch (rollbackError) {
                 if (rollbackError.concurrentRecovery) {
                     retainReplacementDir = true;
+                    if (journal) {
+                        const receipt = pendingAsarRecoveryPath(stateDir, appPath);
+                        const record = JSON.parse(fs.readFileSync(receipt, 'utf8'));
+                        writeAsarRecoveryReceipt(stateDir, receipt, { ...record, manualRequired: true });
+                    }
                     log('回退期間官方更新競爭，保留替換前檔案：' + rollbackError.concurrentRecovery);
                 }
                 // If the rollback itself is denied, preserve the original
@@ -1103,7 +1175,7 @@ function checkAndLocalizeApp(appInfo, {
                 let scheduledRecovery = false;
                 try {
                     const recoverSource = rollbackError.concurrentRecovery || original;
-                    recoveryPath = savePendingAsarRecovery(appInfo, stateDir, resultHash, recoverSource) || '';
+                    recoveryPath = journal || savePendingAsarRecovery(appInfo, stateDir, resultHash, recoverSource) || '';
                     scheduledRecovery = Boolean(recoveryPath);
                 } catch (saveError) {
                     log('無法建立自動復原紀錄：' + saveError.message);

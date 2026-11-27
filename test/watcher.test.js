@@ -1136,3 +1136,93 @@ test('signApp clears quarantine without following links inside the App to files 
     assert.equal(quarantined(inside), false, 'App 裡的檔案清除隔離屬性');
     assert.equal(quarantined(outside), true, '套件外的檔案保留隔離屬性');
 });
+
+function macIntegrityFixture(t) {
+    const f = fixture(t);
+    const { appPath } = f.appInfo;
+    const resources = path.join(appPath, 'Contents', 'Resources');
+    fs.mkdirSync(resources, { recursive: true });
+    const asarPath = path.join(resources, 'app.asar');
+    const plist = path.join(resources, '..', 'Info.plist');
+    function archive(header) {
+        const data = Buffer.from(header);
+        const prefix = Buffer.alloc(16);
+        prefix.writeUInt32LE(data.length, 12);
+        return Buffer.concat([prefix, data, Buffer.from('payload')]);
+    }
+    const old = archive('official'), next = archive('命令選擇區');
+    const original = '<key>ElectronAsarIntegrity</key><dict><key>Resources/app.asar</key><dict><key>hash</key><string>' +
+        digest(Buffer.from('official')) + '</string></dict></dict>';
+    const updated = original.replace(digest(Buffer.from('official')), digest(Buffer.from('命令選擇區')));
+    fs.writeFileSync(asarPath, old);
+    fs.writeFileSync(plist, original);
+    const read = () => fs.readFileSync(plist, 'utf8');
+    const run = (extra = {}) => checkAndLocalizeApp({ appPath, asarPath }, { ...f.options,
+        build(stage) { fs.writeFileSync(path.join(stage, 'app.asar'), next); }, ...extra });
+    return { run, read, original, updated, plist, old, asarPath, appPath, stateDir: f.stateDir };
+}
+
+test('plist integrity matches localized archive before signing', { skip: process.platform !== 'darwin' }, t => {
+    const f = macIntegrityFixture(t);
+    let signed;
+    assert.equal(f.run({ sign() { signed = f.read(); } }), true);
+    assert.equal(signed, f.updated);
+});
+
+test('plist integrity skips absent key and honors it on the next official update', { skip: process.platform !== 'darwin' }, t => {
+    const f = macIntegrityFixture(t);
+    fs.writeFileSync(f.plist, '<dict/>');
+    const before = fs.statSync(f.plist, { bigint: true });
+    assert.equal(f.run(), true);
+    assert.equal(f.read(), '<dict/>');
+    assert.equal(fs.statSync(f.plist, { bigint: true }).ctimeNs, before.ctimeNs);
+    fs.writeFileSync(f.asarPath, f.old);
+    fs.writeFileSync(f.plist, f.original);
+    assert.equal(f.run(), true);
+    assert.equal(f.read(), f.updated);
+});
+
+test('plist integrity restores original bytes before rollback signing', { skip: process.platform !== 'darwin' }, t => {
+    const f = macIntegrityFixture(t);
+    const signed = [];
+    assert.throws(() => f.run({ sign() {
+        signed.push(f.read());
+        if (signed.length === 1) throw Error('sign failed');
+    } }), /sign failed/);
+    assert.deepEqual(signed, [f.updated, f.original]);
+    assert.deepEqual(fs.readFileSync(f.asarPath), f.old);
+});
+
+test('plist integrity rejects a substituted link before root signing', { skip: process.platform !== 'darwin' }, t => {
+    const f = macIntegrityFixture(t);
+    const target = f.plist + '.outside';
+    const substitute = stage => {
+        fs.appendFileSync(path.join(stage, 'app.asar'), '命令選擇區');
+        fs.renameSync(f.plist, target);
+        fs.symlinkSync(target, f.plist);
+    };
+    assert.throws(() => f.run({ asRoot: true, build: substitute }));
+    assert.equal(fs.readFileSync(target, 'utf8'), f.original);
+});
+
+test('plist integrity resumes a denied rollback before the next build', { skip: process.platform !== 'darwin' }, t => {
+    const f = macIntegrityFixture(t);
+    let swaps = 0;
+    assert.throws(() => f.run({
+        exchange(...args) {
+            if (++swaps === 2) throw Error('rollback denied');
+            return exchangeAsar(...args);
+        },
+        sign() { throw Error('sign failed'); }
+    }), /sign failed/);
+    assert.equal(f.read(), f.updated);
+    const signs = [];
+    assert.throws(() => f.run({
+        sign() { signs.push(f.read()); },
+        build() { throw Error('next build'); }
+    }), /next build/);
+    assert.deepEqual(signs, [f.original]);
+    assert.equal(f.read(), f.original);
+    assert.deepEqual(fs.readFileSync(f.asarPath), f.old);
+    assert.equal(fs.existsSync(path.join(f.stateDir, digest(f.appPath) + '.pending-recovery.json')), false);
+});
