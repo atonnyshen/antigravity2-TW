@@ -6,11 +6,14 @@
 [![Platform](https://img.shields.io/badge/Platform-macOS%20%7C%20Windows-blue.svg)](#-極速安裝指引)
 [![Locale](https://img.shields.io/badge/Locale-繁體中文%20(台灣%20zh--TW)-brightgreen.svg)](#-術語對照標準)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](./LICENSE)
+[![Regression tests](https://github.com/atonnyshen/antigravity2-TW/actions/workflows/tests.yml/badge.svg)](https://github.com/atonnyshen/antigravity2-TW/actions/workflows/tests.yml)
 [![Upstream](https://img.shields.io/badge/Upstream-qqxpee%2Fantigravity2--cn-lightgrey.svg)](https://github.com/qqxpee/antigravity2-cn)
 
 👉 **[上游簡體中文專案 (Upstream Project)](https://github.com/qqxpee/antigravity2-cn)**
 
-目前套件版本：**3.8.3 Beta（預發布測試版）**。適配 Antigravity **v2.35.2**；台灣用語與背景守護由本分支持續維護。本版供 Windows 背景守護實機驗證，正式穩定版仍為 v3.8.2。
+目前套件版本為 **v3.8.3**。本版以 Google Antigravity **v2.36.0** 為最新支援目標，納入上游新增介面的翻譯與內容隔離修正，以及已在 Windows 實機通過測試的背景守護修復。完整的靜態介面字串掃描基準仍為 v2.35.2；不同版本及第三方外掛可能出現未翻譯的文字。
+
+若曾安裝 v3.8.3 Beta，請重新下載正式版的完整原始碼壓縮檔（Source code (zip)），並執行安裝器。由於兩版的套件版本號相同，純翻譯自動更新不會代替這次程式升級。
 
 ---
 
@@ -118,7 +121,7 @@ Google Antigravity 發展歷程中包含不同產品形態，本專案的支援�
 
 | 版本／形態 | 架構類型 | 應用程式路徑／識別名稱 | 繁體中文支援狀態 | 說明與建議 |
 | :--- | :--- | :--- | :---: | :--- |
-| **Antigravity 2.0 桌面端** | 獨立 Electron 客戶端 | `/Applications/Antigravity.app`<br>`Programs\Antigravity` | **主要支援** | 依字典翻譯介面並提供背景守護；已適配至 v2.35.2，並通過本機隔離重建測試。 |
+| **Antigravity 2.0 桌面端** | 獨立 Electron 客戶端 | `/Applications/Antigravity.app`<br>`Programs\Antigravity` | **主要支援** | 提供介面翻譯及背景守護；最新支援目標為 v2.36.0，完整靜態詞庫掃描基準為 v2.35.2。 |
 | **Antigravity 1.0 桌面端** | 舊版 VS Code Fork 客製 IDE | `/Applications/Antigravity IDE.app`<br>`Programs\Antigravity` | **基礎相容（建議升級）** | 早期 HTML 腳本注入架構。本專案保留相容偵測邏輯，但因 Google 官方已停止維護 1.0 且全線轉移至 2.0，強烈建議使用者升級至 2.0 取得完整繁中體驗。 |
 | **VS Code 官方外掛** | VS Code 擴充套件（`google.google-antigravity`） | `~/.vscode/extensions/google.google-antigravity-*` | **已停止支援** | 核心設定與對話側邊欄由本地閉源二進位檔（`agy`）動態透過 iframe 輸出，無法全介面繁中化，且背景連線易受干擾。專案已全面終止支援。 |
 
@@ -128,8 +131,8 @@ Google Antigravity 發展歷程中包含不同產品形態，本專案的支援�
 
 許多使用者詢問「擴充套件是否支援中文化？」以及「為什麼在新版中找不到 VS Code 外掛修改腳本？」，說明如下：
 
-1. **Antigravity 2.0 獨立桌面端外掛介面已全量繁中化**：
-   - 在 Antigravity 2.0 獨立桌面軟體中，內建的**擴充功能清單、外掛程式市集（Plugins / Marketplace）、伴生側邊欄（Sidecar）以及 MCP 工具管理介面**，本套件均已 100% 深度繁中化，使用者安裝本套件後即可直接享受完整中文外掛體驗，不需要也不存在單獨的外掛補丁。
+1. **Antigravity 2.0 獨立桌面版的內建外掛管理介面**：
+   - 本套件翻譯內建的擴充功能清單、外掛程式市集（Plugins / Marketplace）、側邊面板（Sidecar）與 MCP 工具管理介面，不需另行安裝補丁。外掛程式名稱、指令識別字、程式碼、工具實際輸出內容及第三方外掛自行提供的網頁，原則上保留原文，避免翻譯造成識別或操作錯誤。
 2. **早期外部 VS Code 擴充外掛腳本已正式下線退役**：
    - 早期專案曾針對「微軟一般 VS Code 裡安裝的 Antigravity 擴充套件」提供實驗性補丁腳本（`localize_vscode_extension.js`）。
    - 由於 Google 官方已全面將開發重心轉移至 Antigravity 2.0 獨立桌面版，所有新一代功能（如多代理平行協作、終端機沙箱、SSH 遠端連線等）皆僅在獨立桌面版中提供；一般 VS Code 擴充版功能已與獨立版分道揚鑣，且微軟擴充功能市集之保護機制容易引發背景連線異常。
@@ -153,9 +156,9 @@ Google Antigravity 發展歷程中包含不同產品形態，本專案的支援�
 觸發時機包含系統啟動、應用程式檔案變動與每 **5 分鐘**巡檢一次；更新本專案後重新執行安裝器即可更新背景副本。若日誌出現 `EPERM` 或 `Operation not permitted`，請檢查「系統設定 → 隱私權與安全性 → App 管理」授權。
 
 - **啟用背景自動守護**（點兩下或一行指令安裝）：
-  *(若已下載本專案，直接點兩下執行 **`點兩下安裝macOS背景守護.command`** 即可)*
+  先下載正式版的完整套件並解壓縮，再點兩下執行 **`點兩下安裝macOS背景守護.command`**，或在套件資料夾內執行以下指令。
   ```bash
-  curl -fsSL https://raw.githubusercontent.com/atonnyshen/antigravity2-TW/main/install_macos_autowatcher.sh | bash
+  bash install_macos_autowatcher.sh
   ```
 - **卸載背景守護**（停止服務，保留設定與日誌供檢查）：
   *(若已下載本專案，直接點兩下執行 **`點兩下卸載macOS背景守護.command`**)*
@@ -197,10 +200,11 @@ tail -n 60 ~/Library/Logs/Antigravity2TW/autolocalize.log
 
 ```powershell
 schtasks /query /tn AntigravityAutoLocalize
+Get-ScheduledTaskInfo -TaskName AntigravityAutoLocalize
 Get-Content .\autolocalize.log -Tail 40 -Encoding UTF8
 ```
 
-確認狀態為已就緒，並看到「繁中套件已套用並驗證」或「已是目前版本」日誌即代表正常。
+請核對最近執行時間、最後執行結果（正常時為 0）與日誌。排程狀態為「已就緒」只表示排程已註冊且正在等待下次觸發，不代表最近一次執行成功。重新啟動 Windows 後，登入原安裝帳號即可繼續定時巡檢。請勿刪除或搬移排程所指向的完整套件資料夾。
 
 ---
 
@@ -217,7 +221,7 @@ Get-Content .\autolocalize.log -Tail 40 -Encoding UTF8
 
 ## 🤝 致謝與開源聲明
 
-開發者驗證：執行 `npm ci --ignore-scripts` 與 `npm test`。GitHub Actions 在 macOS、Windows 與 Linux 跑回歸測試；測試不代表已驗證真實 Windows 排程或每個官方版本的介面。
+開發者可執行 `npm ci --ignore-scripts`、`node scripts/compare_dicts.js` 與 `npm test`，檢查詞庫及執行期行為。GitHub Actions 分別在 macOS、Windows 與 Linux 執行回歸測試。v3.8.3 的 Windows 背景守護已另經實機六次定時觸發及重新啟動驗證；這不代表所有 Windows 環境、防毒政策或第三方外掛皆已完成實機測試。
 
 - 本專案採用 [MIT License](./LICENSE) 開源授權。
 - 特別感謝 [qqxpee/antigravity2-cn](https://github.com/qqxpee/antigravity2-cn) 原作者的開源貢獻與 ASAR 注入架構設計。

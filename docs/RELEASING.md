@@ -31,7 +31,7 @@ node scripts/compare_dicts.js
 node --check localization_engine.js
 node --check auto_localize_watcher.js
 
-# 3. 執行全套回歸測試（90 項測試）
+# 3. 執行全套回歸測試
 npm test
 ```
 
@@ -80,7 +80,7 @@ gh api --paginate 'repos/atonnyshen/antigravity2-TW/releases?per_page=100' \
 ### 步驟 5：人工審查與正式公開
 確認 Preflight 全數通過、核對 GitHub 網頁端生成的 Source code (zip) 完整性與 Release Notes 後，執行發布：
 ```bash
-gh release edit vX.Y.Z --draft=false
+gh release edit vX.Y.Z --draft=false --prerelease=false --latest
 ```
 公開後，重新執行一次唯讀查詢以確保發布狀態與資產清單正確無誤。
 

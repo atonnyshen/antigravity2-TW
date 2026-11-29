@@ -2099,6 +2099,50 @@ test('plugin and feature names stay in the original language (upstream #63)', ()
     assert.equal(text('s4'), '歡迎使用您的 Chief of Staff');
 });
 
+test('v3.8.3 protects plugin names and external frames while localizing native tool chrome', () => {
+    const { JSDOM } = require('jsdom');
+    const js = generateJs();
+    const dom = new JSDOM('<!doctype html><html><body>' +
+        '<span data-testid="plugin-name" id="name" aria-label="Settings">Settings</span>' +
+        '<span class="agy-aux-tab-title" id="tab">Settings</span>' +
+        '<span id="normal">Settings</span><div id="tool" data-testid="tool-call-result"><span id="label">arguments</span><pre id="code">arguments</pre></div>' +
+        '<span id="identifier">arguments</span><span id="exit">Exited with code 7</span>' +
+        '<span translate="no" id="optout">Arguments</span>' +
+        '<iframe id="external"></iframe><iframe id="builtin"></iframe></body></html>', { runScripts: 'outside-only' });
+    try {
+        const prefix = js.slice(0, js.indexOf('    const observer ='));
+        const run = win => {
+            const ctx = { window: win, document: win.document, Node: win.Node, console };
+            vm.runInNewContext(prefix + '\n globalThis.hooks = { translateNode, translateContextMenuLabel }; })();', ctx);
+            ctx.hooks.translateNode(win.document.body);
+            return ctx.hooks;
+        };
+        const hooks = run(dom.window);
+        const doc = dom.window.document;
+        const text = id => doc.getElementById(id).textContent;
+        assert.equal(text('name'), 'Settings');
+        assert.equal(doc.getElementById('name').getAttribute('aria-label'), 'Settings');
+        assert.equal(text('tab'), 'Settings');
+        assert.equal(text('normal'), '設定');
+        assert.equal(text('label'), '參數');
+        assert.equal(text('code'), 'arguments');
+        assert.equal(text('identifier'), 'arguments');
+        assert.equal(text('exit'), '已結束，結束碼為 7');
+        assert.equal(text('optout'), 'Arguments');
+        assert.equal(hooks.translateContextMenuLabel('remove'), '移除');
+        const external = doc.getElementById('external').contentWindow;
+        external.document.body.innerHTML = '<span>Settings</span>';
+        run(external);
+        assert.equal(external.document.body.textContent, 'Settings');
+        const builtin = doc.getElementById('builtin').contentWindow;
+        builtin.document.body.innerHTML = '<div data-testid="swarm-board"><span>Settings</span></div>';
+        run(builtin);
+        assert.equal(builtin.document.body.textContent, '設定');
+    } finally {
+        dom.window.close();
+    }
+});
+
 // v3.8.2：一鍵安裝捷徑以 sudo 執行安裝器時對 App 的寫入。careful 是 root 執行時的預設，測試以目前使用者模擬；
 // 安裝流程會清除家目錄裡的 Electron 快取，測試把 HOME 指到夾具目錄，不動本機的快取
 const INTEGRITY_PLIST = hash => `<?xml version="1.0" encoding="UTF-8"?>

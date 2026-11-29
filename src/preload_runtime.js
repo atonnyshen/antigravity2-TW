@@ -29,7 +29,9 @@
         'folder', 'repository', 'error', 'other', 'environment', 'before', 'after',
         'added', 'approved', 'protocol', 'variables', 'website', 'design',
         // 與上游同步（合併 #68 時補入）：這些短詞的大寫詞條不另建小寫對應，小寫的識別字與狀態值維持原文
-        'applied', 'chosen', 'failed', 'move', 'never', 'resolve', 'self'
+        'applied', 'chosen', 'failed', 'move', 'never', 'resolve', 'self',
+        'context usage', 'navigation', 'suggestions', 'recommended', 'days',
+        'arguments', 'output', 'result', 'response', 'input', 'parameters', 'drive', 'steps', 'step'
     ], RULE_PROTECTED.lowerWordsExclude);
     for (const [k, v] of map.entries()) {
         const lowerK = k.toLowerCase();
@@ -151,6 +153,33 @@
     // ==========================================
     // 原生系统右键菜单 (Native Context Menu) 汉化拦截
     // ==========================================
+    const NATIVE_MENU_LABELS = {
+        'remove': ['移除', '移除'], 'replace': ['替换', '取代'],
+        'hide': ['隐藏', '隱藏'], 'show': ['显示', '顯示'],
+        'create': ['创建', '建立'], 'apply': ['应用', '套用'],
+        'reply': ['回复', '回覆'], 'duplicate': ['创建副本', '製作複本'],
+        'inspect': ['检查', '檢查'], 'inspect element': ['检查元素', '檢查元素'],
+        'find': ['查找', '尋找'], 'cut': ['剪切', '剪下'], 'paste': ['粘贴', '貼上'],
+        'paste and match style': ['粘贴并匹配样式', '貼上並符合樣式'],
+        'select all': ['全选', '全選'], 'open': ['打开', '開啟'],
+        'open in terminal': ['在终端中打开', '在終端機中開啟'],
+        'copy relative path': ['复制相对路径', '複製相對路徑'],
+        'move to trash': ['移至废纸篓', '移至垃圾桶'],
+        'close others': ['关闭其他标签页', '關閉其他分頁'],
+        'close all': ['关闭所有标签页', '關閉所有分頁'],
+        'close to the right': ['关闭右侧标签页', '關閉右側分頁']
+    };
+    function mayTranslateDocument() {
+        try {
+            if (typeof window === 'undefined' || !window.top || window === window.top) return true;
+            const loc = window.location;
+            if (loc.protocol === 'plugin:') return /^swarm(?:-|$)/i.test(loc.hostname);
+            // 只允許可辨認的內建蜂群框架；其他外掛文件保持原樣。
+            return Boolean(document.querySelector('#swarm-title, [data-testid="swarm-board"], #replay-label'));
+        } catch (_) {
+            return false;
+        }
+    }
     function translateContextMenuLabel(label) {
         if (!label || typeof label !== 'string') return label;
         let trimmed = norm(label);
@@ -170,6 +199,8 @@
             translated = map.get(trimmed);
         } else if (lowerMap.has(trimmed.toLowerCase())) {
             translated = lowerMap.get(trimmed.toLowerCase());
+        } else if (Object.prototype.hasOwnProperty.call(NATIVE_MENU_LABELS, trimmed.toLowerCase())) {
+            translated = NATIVE_MENU_LABELS[trimmed.toLowerCase()][USE_TW ? 1 : 0];
         }
 
         if (translated) {
@@ -231,7 +262,7 @@
         } catch (e) {}
     }
 
-    hookNativeContextMenu();
+    if (mayTranslateDocument()) hookNativeContextMenu();
 
     function isFilePathOrUri(s) {
         if (!s) return false;
@@ -2364,9 +2395,38 @@
         return USER_NAME_SLOTS.some(([before, after]) => isFragmentNode(prev, before) && isFragmentNode(next, after));
     }
 
+    function isPluginNameNode(node, value) {
+        const el = node.nodeType === Node.ELEMENT_NODE ? node : node.parentElement;
+        if (!el || typeof el.closest !== 'function' || !value || value.length > 120) return false;
+        const name = el.closest('[data-plugin-name], [data-testid*="plugin-name"], [data-testid*="plugin-title"], [data-testid*="sidebar-plugin-name"], [data-testid*="sidecar-tab-title"]');
+        if (name && norm(name.textContent) === value) return true;
+        const tab = el.closest('.agy-aux-tab-title, [data-testid*="plugin-tab"], [data-testid*="sidecar-tab"]');
+        if (tab && norm(tab.textContent) === value && !/^(Swarm|Review|Files|Terminal|Browser|Plan|Changes)$/i.test(value)) return true;
+        const dialog = el.closest('[role="dialog"]');
+        const heading = el.closest('h1, h2, h3, [role="heading"]');
+        if (dialog && heading && heading === dialog.querySelector('h1, h2, h3, [role="heading"]') &&
+            /Side Pane UI Available|Host Endpoint|側邊面板介面可用|主機端點|侧边面板界面可用|主机端点/.test(dialog.textContent)) return true;
+        return false;
+    }
+
+    function translateToolChrome(node, value) {
+        const el = node.parentElement;
+        if (!el || typeof el.closest !== 'function') return null;
+        const tool = el.closest('[data-testid*="tool-call"], [data-testid*="tool-step"]');
+        const adjacent = el.nextElementSibling || el.parentElement?.nextElementSibling;
+        if (!tool && !adjacent?.matches?.('pre, code, .code-block, .font-mono')) return null;
+        const labels = {
+            arguments: 'Arguments', output: 'Output', result: 'Result',
+            response: 'Response', input: 'Input', parameters: 'Parameters'
+        };
+        const key = value.toLowerCase();
+        if (!Object.prototype.hasOwnProperty.call(labels, key)) return null;
+        return map.get(labels[key]) || null;
+    }
+
     function translateNode(node) {
         try {
-            if (!node) return;
+            if (!node || !mayTranslateDocument()) return;
 
             if (node.nodeType === Node.DOCUMENT_FRAGMENT_NODE) {
                 if (node.host && isCodeOrEditor(node.host)) return;
@@ -2387,7 +2447,7 @@
                         // Attribute values can be a command's accessible name even when
                         // its visible text node is protected separately. Never translate
                         // a command token or a Thinking Effort option in that context.
-                        if (isSlashCommandNameNode(node, t) || isModelEffortLabelProtected(node, t)) continue;
+                        if (isSlashCommandNameNode(node, t) || isModelEffortLabelProtected(node, t) || isPluginNameNode(node, t)) continue;
                         let newAttr = translatePermissionChoice(v);
                         if (!newAttr && inSwarmEl && Object.prototype.hasOwnProperty.call(SCOPED_SWARM_MAP, t)) {
                             newAttr = SCOPED_SWARM_MAP[t][USE_TW ? 1 : 0];
@@ -2615,7 +2675,7 @@
                     return;
                 }
                 // 拆段句子裡由使用者命名的欄位不翻譯，即使名稱剛好和字典詞條相同（例如名為 Settings 的外掛）
-                if (isUserNameSlot(node)) {
+                if (isUserNameSlot(node) || isPluginNameNode(node, valNorm)) {
                     unchangedTextValues.set(node, originalVal);
                     return;
                 }
@@ -2645,7 +2705,7 @@
                     : null;
                 const commonTrans = scopedSwarmHit !== null
                     ? scopedSwarmHit
-                    : (scopedModelHit !== null ? scopedModelHit : translateExactOrDynamic(valNorm));
+                    : (scopedModelHit !== null ? scopedModelHit : (translateToolChrome(node, valNorm) || translateExactOrDynamic(valNorm)));
                 if (commonTrans !== null) {
                     newVal = commonTrans;
                 } else {
@@ -2707,6 +2767,7 @@
     }
 
     const observer = typeof MutationObserver === 'function' ? new MutationObserver(mutations => {
+        if (!mayTranslateDocument()) return;
         for (const m of mutations) {
             if (m.type === 'childList') {
                 if (m.removedNodes && m.removedNodes.length > 0) refreshGapsAtRemoval(m);
@@ -2749,7 +2810,8 @@
     }
 
     const startEngine = () => {
-        if (typeof document === 'undefined') return;
+        if (typeof document === 'undefined' || !mayTranslateDocument()) return;
+        hookNativeContextMenu();
         const obsTarget = document.documentElement || document.body;
         const walkTarget = document.body || document.documentElement;
         if (obsTarget) {
@@ -2768,7 +2830,7 @@
         window.__agCnRuntimeStart = startEngine;
     }
 
-    if (typeof Element !== 'undefined' && Element.prototype && typeof Element.prototype.attachShadow === 'function' && !Element.prototype.attachShadow._agCnHooked) {
+    if (mayTranslateDocument() && typeof Element !== 'undefined' && Element.prototype && typeof Element.prototype.attachShadow === 'function' && !Element.prototype.attachShadow._agCnHooked) {
         const origAttachShadow = Element.prototype.attachShadow;
         const hookedAttachShadow = function() {
             const sr = origAttachShadow.apply(this, arguments);

@@ -31,3 +31,40 @@ jobs:
         run: node scripts/compare_dicts.js
       - name: Run regression tests
         run: npm test
+      - name: Verify official desktop archive in isolation
+        if: matrix.os == 'macos-latest' && startsWith(github.ref, 'refs/heads/release/')
+        shell: bash
+        run: |
+          set -euo pipefail
+          work="$(mktemp -d "$RUNNER_TEMP/antigravity-official.XXXXXX")"
+          mkdir "$work/mount" "$work/resources"
+          trap 'hdiutil detach "$work/mount" >/dev/null 2>&1 || true; rm -rf "$work"' EXIT
+          curl --fail --location --silent --show-error --retry 2 --max-time 180 \
+            -o "$work/official.dmg" \
+            https://storage.googleapis.com/antigravity-public/antigravity-hub/2.36.0-5596661662220288/darwin-arm/Antigravity.dmg
+          printf '%s  %s\n' e89b3500d38e045907ba6c8e0aae2560c68f4d0a64aed8d93b2d14b43181d344 "$work/official.dmg" | shasum -a 256 -c
+          hdiutil attach -readonly -nobrowse -mountpoint "$work/mount" "$work/official.dmg"
+          app="$work/mount/Antigravity.app"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist")" = 2.36.0
+          cp "$app/Contents/Resources/app.asar" "$work/resources/app.asar"
+          export OFFICIAL_RESOURCES="$work/resources"
+          node - <<'JS'
+          const assert = require('node:assert/strict');
+          const path = require('node:path');
+          const fs = require('node:fs');
+          const crypto = require('node:crypto');
+          process.argv.push('--tw');
+          const { install20 } = require('./localization_engine');
+          const { readAsarLayout } = require('./src/asar_patcher');
+          const resources = process.env.OFFICIAL_RESOURCES;
+          const archive = path.join(resources, 'app.asar');
+          const hash = file => crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+          const original = hash(archive);
+          assert.equal(install20(resources, true, true), true);
+          assert.equal(hash(path.join(resources, 'app.asar.bak')), original);
+          assert.notEqual(hash(archive), original);
+          const { files } = readAsarLayout(archive);
+          assert.ok(files.get('dist/preload.js').body.includes(Buffer.from('ANTIGRAVITY CHINESE LOCALIZATION START')));
+          assert.ok(files.get('dist/menu.js').body.includes(Buffer.from('Antigravity Native Menu Chinese Translation')));
+          console.log('Antigravity v2.36.0: isolated ASAR rebuild, syntax, original backup and injection verified.');
+          JS
