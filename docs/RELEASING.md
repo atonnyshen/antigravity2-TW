@@ -35,6 +35,8 @@ node --check auto_localize_watcher.js
 npm test
 ```
 
+若本版更新官方 Antigravity 支援版本，須確認 GitHub Actions 中官方 ASAR 隔離重建測試所使用的安裝映像檔網址、SHA-256 與應用程式版本一致。這項測試在 `release/` 分支的 macOS 測試環境執行，不啟動官方應用程式或修改本機安裝。完整介面字串掃描基準須依實際掃描結果更新，不可僅改寫版本號。
+
 ### 步驟 2：打包純翻譯資料包
 使用建置腳本產生純翻譯 ZIP（需指定明確相容之引擎版本）：
 ```bash
