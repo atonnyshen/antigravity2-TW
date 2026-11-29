@@ -1,9 +1,9 @@
 # Antigravity 繁體中文在地化文字規範與體例指南 (Localization Style Guide)
 
-> **版本**：v3.8.3（支援 Antigravity v2.36.0，已通過官方 macOS ASAR 隔離重建驗證；完整靜態介面字串掃描基準為 v2.35.2；純翻譯包 `schemaVersion: 2`）
+> **版本**：v3.8.4（支援 Antigravity v2.36.0；靜態介面掃描基準為同版本的 2,894 個字串；純翻譯包 `schemaVersion: 2`）
 >
 > **維護依據**：Antigravity 繁體中文翻譯規範、L0 中文輸出底線層、老編輯統一出版體例、Jserv《[資訊科技詞彙翻譯](https://hackmd.io/@sysprog/it-vocabulary)》（僅採 Domain Profile 資工分艙與四項跨領域方法論，不擴散至非科技文本）、台灣軟體在地化業界行規（Apple / Google / Microsoft / VS Code zh-TW）  
-> **適用範圍**：所有靜態字典檔（`dicts_tw/*.json`、`dicts/*.json`）、核心執行期腳本（`src/preload_runtime.js`、`localization_engine.js`）及自動化守護程序
+> **適用範圍**：所有靜態字典檔（`dicts_tw/*.json`、`dicts/*.json`）、核心執行期指令碼（`src/preload_runtime.js`、`localization_engine.js`）及自動化守護程序
 
 ---
 
@@ -16,7 +16,7 @@
    - `dicts/*.json` 為簡體中文基準字典。
    - 兩者必須維持 **100% 鍵值對齊**，無跨檔重複鍵，任何鍵的增刪改必須兩側同步更新。
 2. **驗證守門工具**：
-   - 提交任何改動前，必須執行 `node scripts/compare_dicts.js`。該腳本嚴格禁止鍵值脫節、簡體字滲漏（`STRICT_SC_CHARS_REGEX`）以及非規範大陸黑話（`FORBIDDEN_TC_TERMS`）。
+   - 提交任何改動前，必須執行 `node scripts/compare_dicts.js`。該工具會檢查鍵值脫節、簡體字滲漏（`STRICT_SC_CHARS_REGEX`）以及非規範大陸黑話（`FORBIDDEN_TC_TERMS`）。
    - 必須執行 `npm test`，確保所有單元測試與迴歸驗證 100% 通過。
 
 ---
@@ -257,35 +257,34 @@ Slash 指令名稱保持英文字串，但其輔助說明文字一律採用精�
 
 ---
 
-## 6. 品質驗證與發布工程清單 (Release Checklist)
+## 6. 品質驗證與發布檢查
 
-任何版本發布或更新時，必須嚴格按照以下步驟閉環執行：
+每次更新都須核對字典、執行期與文件的一致性，依序完成以下檢查：
 
 1. **靜態字典驗證**：
    ```bash
    node scripts/compare_dicts.js
    ```
-   *必須輸出*：`All dictionaries are perfectly aligned!`，代碼返回值為 `0`。
+   檢查通過時須輸出 `All dictionaries are perfectly aligned!`，結束碼為 `0`。
 
 2. **全量迴歸測試**：
    ```bash
    npm test
    ```
-   *必須保證*：所有測試項目全數通過（Windows 專屬 `fsync` 測試於非 Windows 平台按設計略過，0 failed）。
+   所有適用於目前平台的測試均須通過。平台專屬測試可依條件略過，發布時仍須核對 macOS、Windows 與 Linux 的 CI 結果，並說明略過原因。
 
 3. **封裝純翻譯資料包（Release Assets 唯一允許產物）**：
    ```bash
    node scripts/build_translation_pack.js \
-     --version 3.8.1 \
-     --min-engine 3.7.3 \
-     --max-engine 3.8.1 \
-     --output dist/antigravity2-TW-translations-v3.8.1.zip
+     --version 3.8.4 \
+     --min-engine 3.8.4 \
+     --max-engine 3.8.4 \
+     --output dist/antigravity2-TW-translations-v3.8.4.zip
    ```
    *注意*：完整發布規範與 Draft Preflight 稽核詳見 [`docs/RELEASING.md`](./RELEASING.md)，嚴禁將可執行程式碼 ZIP 上傳至 Release Assets。
 
-4. **本機應用程式即時重套與 macOS 簽章驗證**：
-   ```bash
-   node localization_engine.js --tw --no-kill --sync-watcher --brand-title english
-   codesign --verify --deep --strict /Applications/Antigravity.app
-   ```
-   驗證本機 `/Applications/Antigravity.app` 注入成功、簽章密封完整且正常運作。
+4. **官方資源與內容邊界驗證**：
+   - 使用隔離的官方 ASAR 與資訊檔驗證重建、備份及完整性雜湊。測試替代簽署函式僅能證明簽署前狀態正確，不能視為完整 App 簽章驗證。
+   - UI 字串基準須來自同版本的實際資源；本版為 Antigravity v2.36.0 的 2,894 個靜態字串。來源雜湊可供重現，不記錄使用者路徑或權杖。
+   - 同時測試正常介面與保護區域：外掛程式名稱、第三方 iframe、工具內容、程式碼、使用者輸入、`translate="no"` 及 Thinking Effort 標籤。提示屬性與文字內容須遵守相同邊界。
+   - 真實安裝與簽章測試須另依使用者授權及安裝導引進行；日常回歸不得改寫正式 App、系統排程或使用者快取。

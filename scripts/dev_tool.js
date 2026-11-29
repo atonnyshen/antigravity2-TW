@@ -14,6 +14,7 @@ const fs = require('fs');
 const path = require('path');
 const https = require('https');
 const child_process = require('child_process');
+const crypto = require('crypto');
 
 function getLanguageServerCandidates() {
     const candidates = [];
@@ -533,28 +534,68 @@ function extractUiStringsFromBundle(js) {
     return extracted;
 }
 
-async function cmdScanUi(args = []) {
-    const active = await requireActiveServer();
-    if (!active) return;
-    const { info, httpsPort } = active;
-    const updateBaseline = args.includes('--update-baseline');
-
-    let appVersion = 'unknown';
-    try {
-        const indexHtml = await fetchUrl(`https://127.0.0.1:${httpsPort}/`);
-        const verMatch = indexHtml.match(/"appVersion"\s*:\s*"([^"]+)"/);
-        if (verMatch) appVersion = verMatch[1];
-    } catch (e) {
-        console.warn(`[!] 获取客户端版本号失败: ${e.message}`);
+function parseScanUiOptions(args) {
+    const options = { updateBaseline: false, bundle: null, version: null };
+    const seen = new Set();
+    for (let i = 0; i < args.length; i++) {
+        const arg = args[i];
+        if (!['--update-baseline', '--bundle', '--version'].includes(arg) || seen.has(arg)) {
+            throw new Error(`不支援或重複的 scan-ui 參數：${arg}`);
+        }
+        seen.add(arg);
+        if (arg === '--update-baseline') {
+            options.updateBaseline = true;
+        } else {
+            const value = args[++i];
+            if (!value || value.startsWith('--')) throw new Error(`${arg} 必須指定值`);
+            options[arg === '--bundle' ? 'bundle' : 'version'] = value;
+        }
     }
+    if (Boolean(options.bundle) !== Boolean(options.version)) {
+        throw new Error('本機掃描必須同時指定 --bundle 與 --version；版本須先從來源應用程式核對');
+    }
+    if (options.version && !/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(options.version)) {
+        throw new Error('--version 必須是已核對的完整版本，例如 2.36.0');
+    }
+    return options;
+}
 
-    console.log(`[*] 正在从客户端 (v${appVersion}) https://127.0.0.1:${httpsPort}/main.js 提取全量界面与悬浮提示词条...`);
-    const js = await fetchUrl(`https://127.0.0.1:${httpsPort}/main.js`);
+async function cmdScanUi(args = []) {
+    const options = parseScanUiOptions(args);
+    const { updateBaseline } = options;
+    let info = null;
+    let httpsPort = null;
+    let appVersion = options.version || 'unknown';
+    let js;
+    let bundleSource;
+    if (options.bundle) {
+        if (!fs.statSync(options.bundle).isFile()) throw new Error('--bundle 必須指向本機 JavaScript 檔案');
+        const raw = fs.readFileSync(options.bundle);
+        js = raw.toString('utf8');
+        bundleSource = { kind: 'local-static-bundle', capturedAt: new Date().toISOString(), bytes: raw.length, sha256: crypto.createHash('sha256').update(raw).digest('hex') };
+        console.log(`[*] 正在掃描 v${appVersion} 本機靜態介面套件（${raw.length} 位元組）；本次不連線或呼叫 RPC。`);
+    } else {
+        const active = await requireActiveServer();
+        if (!active) return;
+        ({ info, httpsPort } = active);
+        try {
+            const indexHtml = await fetchUrl(`https://127.0.0.1:${httpsPort}/`);
+            const verMatch = indexHtml.match(/"appVersion"\s*:\s*"([^"]+)"/);
+            if (verMatch) appVersion = verMatch[1];
+        } catch (e) {
+            console.warn(`[提醒] 無法取得用戶端版本：${e.message}`);
+        }
+        console.log(`[*] 正在從用戶端 v${appVersion} 的 https://127.0.0.1:${httpsPort}/main.js 擷取靜態介面與工具提示字串...`);
+        js = await fetchUrl(`https://127.0.0.1:${httpsPort}/main.js`);
+    }
     const extracted = extractUiStringsFromBundle(js);
+    if (extracted.size === 0) throw new Error('未擷取到介面字串，已中止掃描以保留既有基準');
 
-    // 同步通过 Connect-Web RPC 提取 Mendel 动态实验与服务端动态 UI 文案
-    if (!info.csrfToken) {
-        console.warn('[!] 未找到 --csrf_token（v2.34.0 起改採 stdin 傳遞令牌），本次僅掃描靜態 bundle，無法拉取 GetUserStatus / RetrieveUserQuotaSummary / Mendel / SlashCommands 遠端動態詞條。');
+    // 本機模式只讀取靜態資料，不探測伺服器或使用登入權杖。
+    if (options.bundle) {
+        // 此基準不包含伺服器動態提供的介面文字。
+    } else if (!info.csrfToken) {
+        console.warn('[提醒] 未找到 --csrf_token（v2.34.0 起改由標準輸入傳遞權杖）。本次僅掃描靜態套件，不會擷取 GetUserStatus、RetrieveUserQuotaSummary、Mendel 與 SlashCommands 的動態介面文字。');
     } else {
         try {
             const mendelData = await postJsonRpc(
@@ -591,7 +632,7 @@ async function cmdScanUi(args = []) {
                     try {
                         walkJson(JSON.parse(trimmed), keyName);
                     } catch (jsonErr) {
-                        console.warn(`[!] 解析 Mendel 实验 ${keyName} JSON 失败: ${jsonErr.message}`);
+                        console.warn(`[提醒] 無法解析 Mendel 實驗 ${keyName} 的 JSON：${jsonErr.message}`);
                     }
                 } else if (trimmed.includes(' ')) {
                     const s = normalizeUiText(trimmed);
@@ -602,10 +643,10 @@ async function cmdScanUi(args = []) {
                 }
             }
         } catch (e) {
-            console.warn(`[!] 拉取 Mendel 实验配置失败: ${e.message}`);
+            console.warn(`[提醒] 無法取得 Mendel 實驗設定：${e.message}`);
         }
 
-        // 同步通过 GetUserStatus / RetrieveUserQuotaSummary / GetSlashCommands RPC 提取后端下发动态词条与内置 `/` 斜杠命令描述
+        // 透過 RPC 擷取伺服器提供的動態介面文字與內建 Slash 指令說明。
         let us = null;
         const recordRpcString = (rawText, source) => {
             const s = normalizeUiText(rawText || '');
@@ -621,7 +662,7 @@ async function cmdScanUi(args = []) {
             }
             recordRpcString(us?.userStatus?.userTier?.upgradeSubscriptionText, 'rpc:userStatus');
         } catch (e) {
-            console.warn(`[!] 拉取用户状态动态词条失败: ${e.message}`);
+            console.warn(`[提醒] 無法取得使用者狀態的動態介面文字：${e.message}`);
         }
 
         try {
@@ -634,7 +675,7 @@ async function cmdScanUi(args = []) {
                 }
             }
         } catch (e) {
-            console.warn(`[!] 拉取配额摘要动态词条失败: ${e.message}`);
+            console.warn(`[提醒] 無法取得配額摘要的動態介面文字：${e.message}`);
         }
 
         try {
@@ -653,14 +694,14 @@ async function cmdScanUi(args = []) {
                 recordRpcString(cmd.description, 'rpc:slashCommand');
             }
         } catch (e) {
-            console.warn(`[!] 拉取内置斜杠命令描述失败: ${e.message}`);
+            console.warn(`[提醒] 無法取得內建 Slash 指令說明：${e.message}`);
         }
     }
 
     const allStrings = [...extracted.keys()].sort();
-    console.log(`[√] 提取完成！共扫描到 ${allStrings.length} 条界面与悬浮提示词条。`);
+    console.log(`[完成] 本次掃描擷取了 ${allStrings.length} 個介面與工具提示字串。`);
 
-    // 加载现有全量中文字典
+    // 載入目前的字典鍵，供本次掃描比對。
     const dictsDir = path.join(__dirname, '..', 'dicts');
     const dictResult = loadDictNormalizedKeys(dictsDir, { lowercase: true });
     if (dictResult.hasError) {
@@ -669,7 +710,7 @@ async function cmdScanUi(args = []) {
     const dictSet = dictResult.keySet;
     const dictLowerSet = dictResult.lowerSet;
 
-    // 与 Git 基准文件 (scripts/ui_strings_baseline.json) 对比
+    // 與版本控制中的介面字串基準比對。
     const baselinePath = path.join(__dirname, 'ui_strings_baseline.json');
     let addedStrings = allStrings;
     let baselineReadFailed = false;
@@ -677,11 +718,11 @@ async function cmdScanUi(args = []) {
         try {
             const baselineData = JSON.parse(fs.readFileSync(baselinePath, 'utf8'));
             if (!baselineData || typeof baselineData !== 'object') {
-                throw new Error('ui_strings_baseline.json 解析结果为空或非对象');
+                throw new Error('ui_strings_baseline.json 解析結果為空或不是物件');
             }
             const baseList = Array.isArray(baselineData) ? baselineData : (Array.isArray(baselineData.strings) ? baselineData.strings : null);
             if (!baseList) {
-                throw new Error('ui_strings_baseline.json 缺少 strings 数组');
+                throw new Error('ui_strings_baseline.json 缺少 strings 陣列');
             }
             const baseSet = new Set(baseList);
             const curSet = new Set(allStrings);
@@ -689,59 +730,60 @@ async function cmdScanUi(args = []) {
             addedStrings = allStrings.filter(s => !baseSet.has(s));
             const removedStrings = baseList.filter(s => !curSet.has(s));
 
-            console.log('\n------------------ 版本升级增量对比 (UI Diff) ------------------');
-            console.log(`基准版本: v${baselineData.version || '未知'} (${baseList.length} 条) | 当前版本: v${appVersion} (${allStrings.length} 条)`);
+            console.log('\n------------------ 介面字串版本差異 ------------------');
+            console.log(`基準版本：v${baselineData.version || '未知'}（${baseList.length} 個）｜本次掃描：v${appVersion}（${allStrings.length} 個）`);
             if (addedStrings.length === 0 && removedStrings.length === 0) {
-                console.log('[√] 与基准版本词条完全一致，本次未检测到任何界面词条变动！');
+                console.log('[完成] 本次掃描與基準的字串相同，未發現新增或移除的項目。');
             } else {
-                console.log(`[+] 新增界面/悬浮提示词条: ${addedStrings.length} 条 | [-] 移除旧词条: ${removedStrings.length} 条`);
+                console.log(`[差異] 新增 ${addedStrings.length} 個介面或工具提示字串，移除 ${removedStrings.length} 個舊字串。`);
             }
         } catch (e) {
             baselineReadFailed = true;
-            console.warn('[!] 读取 UI 基准文件失败:', e.message);
+            console.warn('[提醒] 無法讀取介面字串基準：', e.message);
             process.exitCode = 1;
         }
     } else {
-        console.log('\n[i] 尚未建立 UI 词条基准文件 (scripts/ui_strings_baseline.json)。');
+        console.log('\n[提醒] 尚未建立介面字串基準 scripts/ui_strings_baseline.json。');
     }
 
-    // 检查新增词条中有多少尚未翻译
+    // 這裡僅比對靜態字典鍵；模板、拆段文字與受保護內容仍須檢查執行期規則。
     const untranslatedNew = addedStrings
         .filter(s => !dictSet.has(s) && !dictLowerSet.has(s.toLowerCase()))
         .map(s => ({ str: s, cats: [...(extracted.get(s) || [])].join(',') }));
 
-    console.log('\n------------------ 新增词条汉化覆盖检查 ------------------');
+    console.log('\n------------------ 新增字串與靜態字典比對 ------------------');
     if (untranslatedNew.length === 0) {
-        console.log('[√] 完美！所有新增界面与悬浮提示词条均已在中文词典中完成覆盖！');
+        console.log('[√] 新增字串均可找到對應的靜態字典鍵；實際顯示仍取決於執行期情境與保護規則。');
     } else {
-        console.log(`[!] 发现 ${untranslatedNew.length} 条新增未翻译词条:`);
+        console.log(`[!] 有 ${untranslatedNew.length} 個新增字串尚無靜態字典鍵；其中可能包含動態模板與拆段文字，請一併核對執行期規則：`);
         for (const item of untranslatedNew.slice(0, 40)) {
             console.log(`    * [${item.cats}] ${item.str}`);
         }
         if (untranslatedNew.length > 40) {
-            console.log(`    ... 以及另外 ${untranslatedNew.length - 40} 条（完整列表已保存至 scratch/untranslated_ui_diff.json）`);
+            console.log(`    另有 ${untranslatedNew.length - 40} 個字串。完整清單已儲存至 scratch/untranslated_ui_diff.json。`);
         }
         const scratchDir = path.join(__dirname, '..', 'scratch');
         fs.mkdirSync(scratchDir, { recursive: true });
         const diffOutPath = path.join(scratchDir, 'untranslated_ui_diff.json');
         fs.writeFileSync(diffOutPath, JSON.stringify(untranslatedNew, null, 2), 'utf8');
-        console.log(`[√] 增量待翻译清单已输出至: ${diffOutPath}`);
+        console.log(`[完成] 待檢查的新增字串清單已儲存至：${diffOutPath}`);
     }
 
     if (updateBaseline) {
-        if (baselineReadFailed || dictResult.hasError) {
-            throw new Error('检测到基准或词典读取异常，已中止 --update-baseline 以防损坏基准文件');
+        if (baselineReadFailed || dictResult.hasError || !/^\d+\.\d+\.\d+$/.test(appVersion)) {
+            throw new Error('基準、字典或來源版本無法確認，已中止 --update-baseline 以保留既有資料');
         }
         const payload = {
             version: appVersion,
             updatedAt: new Date().toISOString().slice(0, 10),
             count: allStrings.length,
+            ...(bundleSource ? { source: bundleSource } : {}),
             strings: allStrings
         };
         fs.writeFileSync(baselinePath, JSON.stringify(payload, null, 2), 'utf8');
-        console.log(`\n[√] 已将当前 v${appVersion} 全量 ${allStrings.length} 条 UI 词条写入基准文件: ${baselinePath}`);
+        console.log(`\n[√] 已將本次 v${appVersion} 掃描的 ${allStrings.length} 個介面字串寫入基準：${baselinePath}`);
     } else {
-        console.log('\n提示: 翻译完成后，可加上参数 --update-baseline 将当前版本保存为新的对比基准。');
+        console.log('\n確認字典與執行期規則後，可加入 --update-baseline，將本次掃描儲存為後續比對的基準。');
     }
 }
 
@@ -764,13 +806,14 @@ async function main() {
             await cmdScanUi(args);
             break;
         default:
-            console.log('Antigravity 逆向与排查综合工具集 (dev_tool.js)');
-            console.log('可用命令:');
-            console.log('  node scripts/dev_tool.js port                          - 检测语言服务器 PID、端口与 CSRF Token');
-            console.log('  node scripts/dev_tool.js search <keyword>              - 在运行中的 live main.js 中搜索关键字');
-            console.log('  node scripts/dev_tool.js slice <pos> [len]             - 查看 live main.js 指定位置切片');
-            console.log('  node scripts/dev_tool.js dump-mcp [--update-baseline]  - 导出官方 MCP 目录并与 Git 基准进行增量对比');
-            console.log('  node scripts/dev_tool.js scan-ui [--update-baseline]   - 扫描全量界面与悬浮提示词条，并与基准及词典进行增量对比');
+            console.log('Antigravity 介面分析與診斷工具（dev_tool.js）');
+            console.log('可使用以下指令：');
+            console.log('  node scripts/dev_tool.js port                          - 檢查語言伺服器 PID、連接埠與 CSRF 權杖');
+            console.log('  node scripts/dev_tool.js search <keyword>              - 在執行中的介面 main.js 搜尋關鍵字');
+            console.log('  node scripts/dev_tool.js slice <pos> [len]             - 檢視 main.js 中指定位置的程式碼片段');
+            console.log('  node scripts/dev_tool.js dump-mcp [--update-baseline]   - 匯出官方 MCP 目錄並與既有基準比對');
+            console.log('  node scripts/dev_tool.js scan-ui [--update-baseline]    - 掃描執行中的介面套件，並與基準及字典比對');
+            console.log('  node scripts/dev_tool.js scan-ui --bundle main.js --version 2.36.0 [--update-baseline] - 唯讀掃描本機靜態套件；版本須先從來源應用程式核對');
             break;
     }
 }
@@ -785,5 +828,6 @@ if (require.main === module) {
 module.exports = {
     normalizeUiText,
     isNaturalUiString,
-    extractUiStringsFromBundle
+    extractUiStringsFromBundle,
+    parseScanUiOptions
 };

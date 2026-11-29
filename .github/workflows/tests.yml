@@ -3,6 +3,11 @@ name: Regression tests
 on:
   push:
   pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: regression-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -24,20 +29,23 @@ jobs:
           node-version: '24'
           package-manager-cache: false
       - name: Install test dependencies
-        run: npm ci
-      - name: Check engine syntax
-        run: node --check localization_engine.js
+        run: npm ci --ignore-scripts
+      - name: Check engine and watcher syntax
+        run: |
+          node --check localization_engine.js
+          node --check auto_localize_watcher.js
+          node --check scripts/run_windows_watcher_hidden.js
       - name: Check dictionaries
         run: node scripts/compare_dicts.js
       - name: Run regression tests
         run: npm test
       - name: Verify official desktop archive in isolation
-        if: matrix.os == 'macos-latest' && startsWith(github.ref, 'refs/heads/release/')
+        if: matrix.os == 'macos-latest' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release/') || startsWith(github.ref, 'refs/tags/v'))
         shell: bash
         run: |
           set -euo pipefail
           work="$(mktemp -d "$RUNNER_TEMP/antigravity-official.XXXXXX")"
-          mkdir "$work/mount" "$work/resources"
+          mkdir -p "$work/mount" "$work/resources" "$work/Antigravity.app/Contents/Resources"
           trap 'hdiutil detach "$work/mount" >/dev/null 2>&1 || true; rm -rf "$work"' EXIT
           curl --fail --location --silent --show-error --retry 2 --max-time 180 \
             -o "$work/official.dmg" \
@@ -47,6 +55,9 @@ jobs:
           app="$work/mount/Antigravity.app"
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist")" = 2.36.0
           cp "$app/Contents/Resources/app.asar" "$work/resources/app.asar"
+          cp "$app/Contents/Resources/app.asar" "$work/Antigravity.app/Contents/Resources/app.asar"
+          cp "$app/Contents/Info.plist" "$work/Antigravity.app/Contents/Info.plist"
+          export OFFICIAL_WORK="$work"
           export OFFICIAL_RESOURCES="$work/resources"
           node - <<'JS'
           const assert = require('node:assert/strict');
@@ -66,5 +77,30 @@ jobs:
           const { files } = readAsarLayout(archive);
           assert.ok(files.get('dist/preload.js').body.includes(Buffer.from('ANTIGRAVITY CHINESE LOCALIZATION START')));
           assert.ok(files.get('dist/menu.js').body.includes(Buffer.from('Antigravity Native Menu Chinese Translation')));
-          console.log('Antigravity v2.36.0: isolated ASAR rebuild, syntax, original backup and injection verified.');
+          const { withAsarIntegrity } = require('./src/asar_integrity');
+          const { checkAndLocalizeApp } = require('./auto_localize_watcher');
+          const appPath = path.join(process.env.OFFICIAL_WORK, 'Antigravity.app');
+          const asarPath = path.join(appPath, 'Contents', 'Resources', 'app.asar');
+          const plistPath = path.join(appPath, 'Contents', 'Info.plist');
+          const originalPlist = fs.readFileSync(plistPath, 'utf8');
+          assert.ok(originalPlist.includes('ElectronAsarIntegrity'));
+          assert.equal(withAsarIntegrity(originalPlist, () => fs.readFileSync(asarPath)), originalPlist);
+          let signed = false;
+          assert.equal(checkAndLocalizeApp({ appPath, asarPath }, {
+            stateDir: path.join(process.env.OFFICIAL_WORK, 'watcher-state'),
+            recipe: 'official-v2.36.0-verification',
+            wait() {},
+            build(stage) { assert.equal(install20(stage, true, true), true); },
+            sign() {
+              const plist = fs.readFileSync(plistPath, 'utf8');
+              assert.notEqual(plist, originalPlist);
+              assert.equal(withAsarIntegrity(plist, () => fs.readFileSync(asarPath)), plist);
+              signed = true;
+            },
+            cleanCache() {}
+          }), true);
+          assert.equal(signed, true);
+          assert.equal(hash(path.join(path.dirname(asarPath), 'app.asar.bak')), original);
+          assert.notEqual(hash(asarPath), original);
+          console.log('Antigravity v2.36.0: isolated rebuild, original backup, injection and pre-signing integrity verified.');
           JS

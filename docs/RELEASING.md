@@ -1,44 +1,49 @@
-# Antigravity 繁體中文套件維護與發布指南 (Release Guide)
+# Antigravity 繁體中文套件維護與發布指南
 
-本文件規範 `antigravity2-TW` 專案的版本發布流程、純翻譯資料包建置標準及安全發布前檢查（Release Preflight）。所有維護者在建立新發布時均須遵循本規範。
+本文件說明完整套件與純翻譯包的發布方式。版本號以 `package.json` 為準；目前正式版本為 **v3.8.4**，支援 Antigravity **v2.36.0**。維護者須保留既有版本與檢查證據，使用新版本號發布修復，不移動已公開的版本標籤。
 
----
+## 一、交付內容與安全邊界
 
-## 一、發布架構核心原則
+每次 GitHub Release 只上傳一個資產：`antigravity2-TW-translations-vX.Y.Z.zip`。內容限於 `dicts/`、`dicts_tw/`、`rules/` 與純資料 manifest。完整程式由 GitHub 自動產生的 **Source code (zip)** 提供，不另上傳完整程式 ZIP 或可執行檔。
 
-1. **純翻譯更新與完整套件隔離**：
-   - 每次 Release 的 **Assets 有且僅能上傳單一純翻譯包**：`antigravity2-TW-translations-vX.Y.Z.zip`（僅包含 `dicts/`、`dicts_tw/`、`rules/` 及純資料 manifest）。
-   - **嚴禁將完整程式或可執行檔上傳至 Release Assets**。完整程式手動安裝一律使用 GitHub 自動產生的 **Source code (zip)**（即 GitHub 原生 `zipball_url`）或由 Git 標籤取得。
-   - 此架構可確保舊版守護程序不會因任意 ZIP 規則誤下載並執行可執行代碼，徹底落實「純翻譯自動更新，程式引擎手動安裝」的產品政策。
-2. **原子性替換與異常復原**：
-   - 背景守護進行 ASAR 替換時，一律採用平台原生原子交換（macOS `renamex_np`、Windows `ReplaceFileW`、Linux `renameat2`）。
-   - 備份檔（`app.asar.bak`）必須通過原子寫入與落盤（`fsync`）校驗；若遭遇官方更新衝突或權限受阻，一律保留原檔並記錄復原副本，不得盲目覆寫。
-3. **發布前草稿驗證（Preflight Guard）**：
-   - 正式發布前，必須先建立 **Draft Release**，透過 GitHub Actions 手動觸發 `release-preflight.yml` 或本機 `scripts/check_release_assets.js` 完成自動化驗證。
-   - 經人工審核確認後，方可將 Draft 標記為正式發布。
+純翻譯自動更新只採納通過 SHA-256、格式與引擎版本範圍檢查的資料。涉及執行期、原生選單、安裝器或守護程式的改動，須提醒使用者下載完整套件並重新安裝。不可為了讓舊程式取得新字典而隨意放寬相容範圍。
 
----
+背景替換前須完成官方原檔備份與落盤驗證。macOS 另須在簽署前同步 `Info.plist` 的 ASAR 完整性雜湊；復原時先核對 ASAR、資訊檔及復原紀錄，再進行交換。遇到官方更新競爭、權限不足或無法確認的狀態，保留副本並停止，不直接覆寫。
 
-## 二、維護者標準發布流程
+## 二、核對來源與合併分支
 
-### 步驟 1：本機準備與全套回歸驗證
-在發布前，確認工作樹乾淨且全套測試通過：
+1. 先讀取工作樹狀態，確認使用者或其他維護者是否有未提交修改；取得 `origin` 與上游最新提交後，再決定採納範圍。
+2. 比較上游與本專案的行為差異，使用正常情境與反例測試作為依據。翻譯覆蓋率、內容隔離、效能與異常處理都需要檢查，不能只依新增行數選擇實作。
+3. 已有等價實作的分支不重複移植。分支刪除前須確認已合併，或將仍有獨有歷史的舊版本保存為註釋標籤；保留未完成的工作樹內容。
+4. 將本次修改整合於 `release/X.Y.Z` 分支。版本、兩份 README、安裝導引、文字規範、更新紀錄與發布說明必須一致。
+
+## 三、測試與官方版本驗證
+
+先執行本機檢查，再確認同一提交的 GitHub Actions 三平台結果：
+
 ```bash
-# 1. 字典對齊檢查
-node scripts/compare_dicts.js
-
-# 2. 語法檢查
 node --check localization_engine.js
 node --check auto_localize_watcher.js
-
-# 3. 執行全套回歸測試
+node scripts/compare_dicts.js
 npm test
 ```
 
-若本版更新官方 Antigravity 支援版本，須確認 GitHub Actions 中官方 ASAR 隔離重建測試所使用的安裝映像檔網址、SHA-256 與應用程式版本一致。這項測試在 `release/` 分支的 macOS 測試環境執行，不啟動官方應用程式或修改本機安裝。完整介面字串掃描基準須依實際掃描結果更新，不可僅改寫版本號。
+兩份 README 必須逐位元組相同。測試只使用暫存 App、暫存排程資料與明確替代的快取清理函式，不得把本機正式 App 或使用者快取當作測試材料。
 
-### 步驟 2：打包純翻譯資料包
-使用建置腳本產生純翻譯 ZIP（需指定明確相容之引擎版本）：
+升級官方支援版本時，須核對官方安裝映像檔網址、SHA-256 與應用程式版本。`tests.yml` 會在 `release/` 分支的 macOS 執行環境下載並核對映像檔，再於隔離資料夾驗證 ASAR 重建、原始備份與完整性資訊。這項驗證不啟動官方 App；使用替代簽署函式的檢查也不得宣稱已驗證完整 App 簽章。
+
+靜態介面基準須來自實際版本的頁面資源，不可只改寫版本號。可以掃描正在執行的應用程式，或對已核對來源的本機 JavaScript 資源執行：
+
+```bash
+node scripts/dev_tool.js scan-ui --bundle /path/to/main.js --version 2.36.0 --update-baseline
+```
+
+掃描結果只代表該靜態資源中的字串，不代表所有帳號功能、實際畫面或第三方外掛均已人工驗收。公開基準不可包含個人路徑、權杖或帳號資料。
+
+## 四、建置與建立草稿
+
+以下 `X.Y.Z` 須換成已測試的套件版本。完整套件含執行期改動時，純翻譯包先限定相同引擎版本：
+
 ```bash
 node scripts/build_translation_pack.js \
   --version X.Y.Z \
@@ -47,22 +52,26 @@ node scripts/build_translation_pack.js \
   --output dist/antigravity2-TW-translations-vX.Y.Z.zip
 ```
 
-### 步驟 3：建立 Git 標籤與 Release 草稿 (Draft)
+確認工作樹已提交、版本號尚未使用，且三平台 CI 的提交與即將建立的標籤相同：
+
 ```bash
-# 建立帶簽署或註釋的 Git 標籤
-git tag -fa vX.Y.Z -m "Release vX.Y.Z"
+git tag -a vX.Y.Z -m "Release vX.Y.Z"
 git push origin vX.Y.Z
 
-# 建立未公開草稿並上傳唯一純翻譯包
 gh release create vX.Y.Z \
+  --verify-tag \
   --draft \
   --title "antigravity2-TW vX.Y.Z" \
   --notes-file dist/release_notes_vX.Y.Z.md \
   dist/antigravity2-TW-translations-vX.Y.Z.zip
 ```
 
-### 步驟 4：執行發布前稽核 (Preflight Check)
-透過 GitHub Actions 觸發 `Draft release preflight (never publishes)` 工作流程，或於本機執行稽核腳本：
+已存在的正式標籤不可使用 `-f` 覆寫。若發布後發現程式錯誤，修復後以新的修訂版本發布。
+
+## 五、草稿資產與說明驗證
+
+可手動執行 `release-preflight.yml`，或下載草稿的實際資產後，使用本機驗證器檢查：
+
 ```bash
 gh api --paginate 'repos/atonnyshen/antigravity2-TW/releases?per_page=100' \
   --jq '.[] | select(.tag_name == "vX.Y.Z")' | \
@@ -71,29 +80,24 @@ gh api --paginate 'repos/atonnyshen/antigravity2-TW/releases?per_page=100' \
     --engine-version X.Y.Z
 ```
 
-稽核器會強制拒絕以下異常：
-- Release 非 Draft 狀態。
-- 版本號與標籤不符。
-- Assets 包含多個檔案或非純翻譯 ZIP。
-- 缺少 GitHub SHA-256 digest 或本機雜湊不符。
-- ZIP 內混入 JavaScript、二進位檔或目錄遍歷路徑（ZIP Slip）。
-- 字典格式錯誤或宣告的引擎相容範圍不符。
+驗證器會拒絕非草稿狀態、版本與標籤不符、多個資產、缺少 SHA-256、下載檔案雜湊不同、ZIP 路徑穿越、可執行程式碼、字典格式錯誤及引擎版本不相容等情形。
 
-### 步驟 5：人工審查與正式公開
-確認 Preflight 全數通過、核對 GitHub 網頁端生成的 Source code (zip) 完整性與 Release Notes 後，執行發布：
+另須核對 GitHub 產生的 Source code (zip) 與受測提交逐檔一致，並使用 GitHub Markdown 算繪確認 README、安裝導引及發布說明的連結、表格與粗體可正常顯示。發布說明應寫明具體修正、驗證範圍與升級方式，不將模擬測試描述為實機驗收。
+
+## 六、發布與收尾
+
+完成上述驗證並取得發布授權後，公開草稿：
+
 ```bash
 gh release edit vX.Y.Z --draft=false --prerelease=false --latest
 ```
-公開後，重新執行一次唯讀查詢以確保發布狀態與資產清單正確無誤。
 
----
+再以唯讀查詢確認 `draft=false`、`prerelease=false`、最新版本指向正確標籤，且只有一個純翻譯資產。將受測提交快轉合併至 `main`，確認遠端與本機一致後，清理已整合的暫存分支。歷史正式版本保留，較舊的測試版本不得誤設為 Latest。
 
-## 三、停止發布硬閘門（Stop-the-Line Conditions）
+## 七、必須停止發布的情況
 
-若遇下列任一情況，必須立即終止發布：
-1. 發現 Release Assets 包含多個檔案或任何可執行程式碼 ZIP。
-2. GitHub SHA-256 digest 缺失或與打包產物雜湊不符。
-3. 未能通過三平台（Ubuntu / macOS / Windows）GitHub Actions 回歸測試。
-4. Git 標籤對應的 commit 與受測 commit 不一致。
-5. 說明文件仍引導使用者手動下載純翻譯包作為完整安裝器。
-6. Markdown 文件存在 GFM 語法解析破版（例如全形標點緊貼粗體標記導致 GitHub 網頁端裸露 `**` 星號）。
+- 三平台回歸測試失敗，或標籤與受測提交不同。
+- 資產數量、內容、SHA-256 或版本範圍未通過驗證。
+- 說明文件仍把純翻譯包當成完整安裝器，或把尚未執行的驗證寫成已通過。
+- Markdown 算繪破損，或公開檔案含私人路徑、憑證、除錯記錄與維護者專用指引。
+- 分支仍有未確認的獨有修改，或工作樹有來源不明的變更。

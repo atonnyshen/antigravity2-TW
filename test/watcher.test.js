@@ -19,7 +19,7 @@ function fixture(t) {
     const stateDir = path.join(root, 'state');
     let builds = 0;
     const options = {
-        stateDir, recipe: 'recipe-v1', wait() {}, sign() {},
+        stateDir, recipe: 'recipe-v1', wait() {}, sign() {}, cleanCache() {},
         build(stage) {
             builds++;
             fs.appendFileSync(path.join(stage, 'app.asar'), '\n命令選擇區');
@@ -63,6 +63,17 @@ test('official update: backup, apply, persist receipt, then skip unchanged archi
     fs.writeFileSync(f.asarPath, 'official-v2');
     assert.equal(f.run(), true);
     assert.equal(fs.readFileSync(f.asarPath + '.bak', 'utf8'), 'official-v2');
+});
+
+test('watcher uses the injected cache cleanup only after a successful commit', t => {
+    const f = fixture(t);
+    const cleaned = [];
+    const cleanCache = (uid, gid) => cleaned.push({ uid, gid });
+    assert.equal(f.run({ cleanCache }), true);
+    const owner = fs.statSync(f.asarPath);
+    assert.deepEqual(cleaned, [{ uid: owner.uid, gid: owner.gid }]);
+    assert.equal(f.run({ cleanCache }), false);
+    assert.equal(cleaned.length, 1, '未改變的檔案不清除快取');
 });
 
 test('recipe update reapplies localized input without restoring stale backup', t => {
@@ -1023,10 +1034,8 @@ test('as root, the backup and the live archive are moved only inside the Resourc
 test('as root, Electron caches in the app owner\'s home are deleted as that user, not as root', { skip: process.platform === 'win32' }, t => {
     const root = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'ag-root-cache-'));
     t.after(() => fs.rmSync(root, { recursive: true, force: true }));
-    // 舊版忽略指定的位置、改用家目錄：把 HOME 指到暫存目錄，避免動到本機真正的快取
-    const home = process.env.HOME;
-    process.env.HOME = path.join(root, 'home');
-    t.after(() => { process.env.HOME = home; });
+    // 即使指定的位置被忽略，測試仍只能清理暫存目錄。
+    t.mock.method(os, 'homedir', () => path.join(root, 'home'));
     const support = path.join(root, 'Antigravity');
     fs.mkdirSync(path.join(support, 'Cache'), { recursive: true });
     fs.mkdirSync(path.join(support, 'Partitions', 'hub-browser-1', 'GPUCache'), { recursive: true });
@@ -1135,4 +1144,218 @@ test('signApp clears quarantine without following links inside the App to files 
     try { signApp(app, null, { asRoot: false, exec }); } catch {}
     assert.equal(quarantined(inside), false, 'App 裡的檔案清除隔離屬性');
     assert.equal(quarantined(outside), true, '套件外的檔案保留隔離屬性');
+});
+
+function macIntegrityFixture(t) {
+    const f = fixture(t);
+    const { appPath } = f.appInfo;
+    const resources = path.join(appPath, 'Contents', 'Resources');
+    fs.mkdirSync(resources, { recursive: true });
+    const asarPath = path.join(resources, 'app.asar');
+    const plist = path.join(resources, '..', 'Info.plist');
+    function archive(name) {
+        const data = Buffer.from(JSON.stringify({ files: { [name]: { size: 7, offset: '0' } } }));
+        const paddedSize = Math.ceil(data.length / 4) * 4;
+        const prefix = Buffer.alloc(16 + paddedSize);
+        prefix.writeUInt32LE(4, 0);
+        prefix.writeUInt32LE(8 + paddedSize, 4);
+        prefix.writeUInt32LE(4 + paddedSize, 8);
+        prefix.writeUInt32LE(data.length, 12);
+        data.copy(prefix, 16);
+        return Buffer.concat([prefix, Buffer.from('payload')]);
+    }
+    const old = archive('official'), next = archive('命令選擇區');
+    const headerHash = data => digest(data.subarray(16, 16 + data.readUInt32LE(12)));
+    const original = '<key>ElectronAsarIntegrity</key><dict><key>Resources/app.asar</key><dict><key>algorithm</key><string>SHA256</string><key>hash</key><string>' +
+        headerHash(old) + '</string></dict></dict>';
+    const updated = original.replace(headerHash(old), headerHash(next));
+    fs.writeFileSync(asarPath, old);
+    fs.writeFileSync(plist, original);
+    const read = () => fs.readFileSync(plist, 'utf8');
+    const run = (extra = {}) => checkAndLocalizeApp({ appPath, asarPath }, { ...f.options,
+        build(stage) { fs.writeFileSync(path.join(stage, 'app.asar'), next); }, ...extra });
+    return { run, read, original, updated, plist, old, asarPath, appPath, stateDir: f.stateDir };
+}
+
+test('plist integrity matches localized archive before signing', { skip: process.platform !== 'darwin' }, t => {
+    const f = macIntegrityFixture(t);
+    let signed;
+    assert.equal(f.run({ sign() { signed = f.read(); } }), true);
+    assert.equal(signed, f.updated);
+});
+
+test('plist integrity skips absent key and honors it on the next official update', { skip: process.platform !== 'darwin' }, t => {
+    const f = macIntegrityFixture(t);
+    fs.writeFileSync(f.plist, '<dict/>');
+    const before = fs.statSync(f.plist, { bigint: true });
+    assert.equal(f.run(), true);
+    assert.equal(f.read(), '<dict/>');
+    assert.equal(fs.statSync(f.plist, { bigint: true }).ctimeNs, before.ctimeNs);
+    fs.writeFileSync(f.asarPath, f.old);
+    fs.writeFileSync(f.plist, f.original);
+    assert.equal(f.run(), true);
+    assert.equal(f.read(), f.updated);
+});
+
+test('plist integrity restores original bytes before rollback signing', { skip: process.platform !== 'darwin' }, t => {
+    const f = macIntegrityFixture(t);
+    const signed = [];
+    assert.throws(() => f.run({ sign() {
+        signed.push(f.read());
+        if (signed.length === 1) throw Error('sign failed');
+    } }), /sign failed/);
+    assert.deepEqual(signed, [f.updated, f.original]);
+    assert.deepEqual(fs.readFileSync(f.asarPath), f.old);
+});
+
+test('plist integrity rejects a substituted link before root signing', { skip: process.platform !== 'darwin' }, t => {
+    const f = macIntegrityFixture(t);
+    const target = f.plist + '.outside';
+    const substitute = stage => {
+        fs.appendFileSync(path.join(stage, 'app.asar'), '命令選擇區');
+        fs.renameSync(f.plist, target);
+        fs.symlinkSync(target, f.plist);
+    };
+    assert.throws(() => f.run({ asRoot: true, build: substitute }));
+    assert.equal(fs.readFileSync(target, 'utf8'), f.original);
+});
+
+test('plist integrity resumes a denied rollback before the next build', { skip: process.platform !== 'darwin' }, t => {
+    const f = macIntegrityFixture(t);
+    let swaps = 0;
+    assert.throws(() => f.run({
+        exchange(...args) {
+            if (++swaps === 2) throw Error('rollback denied');
+            return exchangeAsar(...args);
+        },
+        sign() { throw Error('sign failed'); }
+    }), /sign failed/);
+    assert.equal(f.read(), f.updated);
+    const signs = [];
+    assert.throws(() => f.run({
+        sign() { signs.push(f.read()); },
+        build() { throw Error('next build'); }
+    }), /next build/);
+    assert.deepEqual(signs, [f.original]);
+    assert.equal(f.read(), f.original);
+    assert.deepEqual(fs.readFileSync(f.asarPath), f.old);
+    assert.equal(fs.existsSync(path.join(f.stateDir, digest(f.appPath) + '.pending-recovery.json')), false);
+});
+
+function leavePendingIntegrityRecovery(f) {
+    let swaps = 0;
+    assert.throws(() => f.run({
+        exchange(...args) {
+            if (++swaps === 2) throw Error('rollback denied');
+            return exchangeAsar(...args);
+        },
+        sign() { throw Error('sign failed'); }
+    }), /sign failed/);
+    return path.join(f.stateDir, digest(f.appPath) + '.pending-recovery.json');
+}
+
+test('plist recovery rejects invalid metadata before changing the live archive', { skip: process.platform !== 'darwin' }, t => {
+    const f = macIntegrityFixture(t);
+    const receipt = leavePendingIntegrityRecovery(f);
+    const live = fs.readFileSync(f.asarPath);
+    const record = JSON.parse(fs.readFileSync(receipt, 'utf8'));
+    record.plist.updatedHash = 'not-a-sha256';
+    fs.writeFileSync(receipt, JSON.stringify(record));
+    assert.throws(() => f.run(), /復原紀錄/);
+    assert.deepEqual(fs.readFileSync(f.asarPath), live);
+    assert.equal(f.read(), f.updated);
+    assert.equal(fs.existsSync(receipt), true);
+});
+
+test('plist recovery preserves a concurrent official plist before exchanging ASAR', { skip: process.platform !== 'darwin' }, t => {
+    const f = macIntegrityFixture(t);
+    const receipt = leavePendingIntegrityRecovery(f);
+    const live = fs.readFileSync(f.asarPath);
+    const incoming = f.original + '\n<!-- incoming official version -->';
+    fs.writeFileSync(f.plist, incoming);
+    assert.throws(() => f.run(), /Info.plist 已改變/);
+    assert.deepEqual(fs.readFileSync(f.asarPath), live);
+    assert.equal(f.read(), incoming);
+    assert.equal(fs.existsSync(receipt), true);
+});
+
+test('plist changes during signing cannot produce a successful watcher receipt', { skip: process.platform !== 'darwin' }, t => {
+    const f = macIntegrityFixture(t);
+    const incoming = f.original + '\n<!-- incoming official version -->';
+    assert.throws(() => f.run({ sign() { fs.writeFileSync(f.plist, incoming); } }), /Info.plist 已改變/);
+    assert.equal(f.read(), incoming);
+    assert.equal(fs.existsSync(path.join(f.stateDir, digest(f.appPath) + '.json')), false);
+});
+
+test('truncated ASAR headers cannot be recorded as valid plist integrity', { skip: process.platform !== 'darwin' }, t => {
+    const f = macIntegrityFixture(t);
+    assert.throws(() => f.run({ build(stage) {
+        const broken = Buffer.concat([f.old, Buffer.from('命令選擇區')]);
+        broken.writeUInt32LE(0xffffffff, 12);
+        fs.writeFileSync(path.join(stage, 'app.asar'), broken);
+    } }), /ASAR 標頭長度/);
+    assert.deepEqual(fs.readFileSync(f.asarPath), f.old);
+    assert.equal(f.read(), f.original);
+});
+
+for (const target of ['plist', 'asar']) {
+    test('changes during immediate rollback signing retain recovery: ' + target, { skip: process.platform !== 'darwin' }, t => {
+        const f = macIntegrityFixture(t);
+        let signs = 0;
+        assert.throws(() => f.run({ sign() {
+            if (++signs === 1) throw Error('sign failed');
+            fs.writeFileSync(target === 'plist' ? f.plist : f.asarPath,
+                target === 'plist' ? f.original + '\n<!-- incoming -->' : 'incoming official archive');
+        } }), /sign failed/);
+        const receipt = path.join(f.stateDir, digest(f.appPath) + '.pending-recovery.json');
+        assert.equal(fs.existsSync(receipt), true, '競爭狀態不能刪除復原紀錄');
+    });
+}
+
+test('a native error after exchange retains plist recovery and signs the restored bundle', { skip: process.platform !== 'darwin' }, t => {
+    const f = macIntegrityFixture(t);
+    assert.throws(() => f.run({ exchange(...args) {
+        exchangeAsar(...args);
+        throw Error('native error after exchange');
+    } }), /native error after exchange/);
+    const receipt = path.join(f.stateDir, digest(f.appPath) + '.pending-recovery.json');
+    const record = JSON.parse(fs.readFileSync(receipt, 'utf8'));
+    assert.ok(record.plist);
+    let signs = 0;
+    assert.throws(() => f.run({ sign() { signs++; }, build() { throw Error('next build'); } }), /next build/);
+    assert.equal(signs, 1, '復原後需要重新簽署整個套件');
+    assert.deepEqual(fs.readFileSync(f.asarPath), f.old);
+    assert.equal(f.read(), f.original);
+});
+
+test('unknown archives displaced by a failed exchange require manual recovery', { skip: process.platform !== 'darwin' }, t => {
+    const f = macIntegrityFixture(t);
+    assert.throws(() => f.run({ exchange(...args) {
+        fs.writeFileSync(f.asarPath, 'incoming official archive');
+        exchangeAsar(...args);
+        throw Error('native error after concurrent exchange');
+    } }), /native error after concurrent exchange/);
+    const receipt = path.join(f.stateDir, digest(f.appPath) + '.pending-recovery.json');
+    assert.equal(JSON.parse(fs.readFileSync(receipt, 'utf8')).manualRequired, true);
+    const before = fs.readFileSync(f.asarPath);
+    assert.throws(() => f.run(), /人工核對/);
+    assert.deepEqual(fs.readFileSync(f.asarPath), before);
+});
+
+test('unsupported integrity algorithms fail before the watcher replaces ASAR', { skip: process.platform !== 'darwin' }, t => {
+    const f = macIntegrityFixture(t);
+    const unsupported = f.original.replace('SHA256', 'SHA512');
+    fs.writeFileSync(f.plist, unsupported);
+    assert.throws(() => f.run(), /ElectronAsarIntegrity 演算法/);
+    assert.deepEqual(fs.readFileSync(f.asarPath), f.old);
+    assert.equal(f.read(), unsupported);
+});
+
+test('unsupported integrity metadata fails before the watcher replaces ASAR', { skip: process.platform !== 'darwin' }, t => {
+    const f = macIntegrityFixture(t);
+    const malformed = f.original.replace(/<string>[a-f0-9]{64}<\/string>/, '<string>unsupported</string>');
+    fs.writeFileSync(f.plist, malformed);
+    assert.throws(() => f.run(), /ElectronAsarIntegrity/);
+    assert.deepEqual(fs.readFileSync(f.asarPath), f.old);
+    assert.equal(f.read(), malformed);
 });

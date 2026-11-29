@@ -46,8 +46,21 @@
         .sort((a, b) => b[0].length - a[0].length)
         .map(([k, v]) => [k, v, k.toLowerCase()]);
     const translatedValues = new WeakMap();
+    const originalTextValues = new WeakMap();
+    const originalAttributeValues = new WeakMap();
     const unchangedTextValues = new WeakMap();
     const longMissCache = new WeakMap();
+
+    function writeTranslatedText(node, value) {
+        if (node.nodeValue !== value) {
+            if (!originalTextValues.has(node) || translatedValues.get(node) !== node.nodeValue) {
+                originalTextValues.set(node, node.nodeValue);
+            }
+            translatedValues.set(node, value);
+            unchangedTextValues.delete(node);
+            node.nodeValue = value;
+        }
+    }
 
     // 轻量级安全隔离：跳过脚本、样式、代码块(pre/code)及文档头元数据
     const SKIP_TAGS = ['SCRIPT', 'STYLE', 'PRE', 'CODE', 'HEAD', 'LINK', 'META', 'NOSCRIPT'];
@@ -74,7 +87,7 @@
         'Machine': ['整机', '全機']
     };
 
-    function isCodeOrEditor(node) {
+    function isCodeOrEditor(node, forAttribute) {
         try {
             if (!node) return false;
             let el = node.nodeType === Node.ELEMENT_NODE ? node : node.parentElement;
@@ -82,17 +95,18 @@
                 el = node.getRootNode().host || null;
             }
             if (!el) return false;
-            if (el.isContentEditable) return true;
+            const formHint = forAttribute && node.nodeType === Node.ELEMENT_NODE && /^(INPUT|TEXTAREA)$/.test(el.tagName);
+            if (!formHint && el.isContentEditable) return true;
             if (node.nodeType === Node.TEXT_NODE && el) {
                 if (el.tagName === 'TEXTAREA') return true;
                 if (el.tagName === 'OPTION' && !el.hasAttribute('value')) return true;
             }
             const active = typeof document !== 'undefined' ? document.activeElement : null;
-            if (active && (active.isContentEditable || active.tagName === 'INPUT' || active.tagName === 'TEXTAREA' || (active.getAttribute && active.getAttribute('data-lexical-editor') === 'true')) && (active === el || active.contains(el))) {
+            if (!formHint && active && (active.isContentEditable || active.tagName === 'INPUT' || active.tagName === 'TEXTAREA' || (active.getAttribute && active.getAttribute('data-lexical-editor') === 'true')) && (active === el || active.contains(el))) {
                 return true;
             }
             while (el) {
-                if (el.isContentEditable) return true;
+                if (!(formHint && el === node) && el.isContentEditable) return true;
                 if (typeof el.closest === 'function' && el.closest(CODE_ISOLATION_SELECTOR)) {
                     return true;
                 }
@@ -169,13 +183,26 @@
         'close all': ['关闭所有标签页', '關閉所有分頁'],
         'close to the right': ['关闭右侧标签页', '關閉右側分頁']
     };
+    function isBuiltInSidecarSource() {
+        try {
+            const loc = window.location;
+            if (loc.protocol === 'plugin:') {
+                // 2.36：sidecarId 的 "/" 轉成 "--"，再接上服務連接埠。
+                const host = loc.hostname.match(/^swarm--swarm_board-([0-9]{1,5})$/i);
+                return Boolean(host && Number(host[1]) > 0 && Number(host[1]) <= 65535);
+            }
+            const localUrl = loc.protocol === 'about:' || loc.protocol === 'file:' ||
+                (/^https?:$/.test(loc.protocol) && /^(localhost|127\.0\.0\.1|\[::1\])$/i.test(loc.hostname));
+            const frame = window.frameElement;
+            return Boolean(localUrl && frame?.matches?.('iframe[data-testid="sidecar-iframe"]') &&
+                frame.closest('[data-sidecar-id]')?.getAttribute('data-sidecar-id') === 'swarm/swarm_board');
+        } catch (_) { return false; }
+    }
     function mayTranslateDocument() {
         try {
             if (typeof window === 'undefined' || !window.top || window === window.top) return true;
-            const loc = window.location;
-            if (loc.protocol === 'plugin:') return /^swarm(?:-|$)/i.test(loc.hostname);
-            // 只允許可辨認的內建蜂群框架；其他外掛文件保持原樣。
-            return Boolean(document.querySelector('#swarm-title, [data-testid="swarm-board"], #replay-label'));
+            // 宿主身分與文件標記必須同時符合，任意外掛複製同名元素不會開啟翻譯。
+            return isBuiltInSidecarSource() && Boolean(document.querySelector('#swarm-title, [data-testid="swarm-board"], #replay-label'));
         } catch (_) {
             return false;
         }
@@ -1788,6 +1815,26 @@
     }
 
     // 处理受父节点上下文约束的碎片化 DOM 文本
+    // 2.36 的計數按鈕由 React 拆成三個文字節點；只有完整且帶數字的結構才翻譯片段。
+    function translateCounterFragment(node, valNorm) {
+        const p = node.parentElement;
+        if (!p) return null;
+        const counterText = norm(p.textContent || '');
+        if (/^(?:Reset \(|重設（已清除 |重置（已清除 )[0-9,]+(?: cleared\)| 項）| 项）)$/.test(counterText)) {
+            if (valNorm === 'Reset (') return USE_TW ? '重設（已清除 ' : '重置（已清除 ';
+            if (valNorm === 'cleared)') return USE_TW ? ' 項）' : ' 项）';
+        }
+        if (/^(?:Show all \(|顯示全部（|显示全部（)[0-9,]+[)）]$/.test(counterText)) {
+            if (valNorm === 'Show all (') return USE_TW ? '顯示全部（' : '显示全部（';
+            if (valNorm === ')') return '）';
+        }
+        if (/^(?:Restore |還原已清除的 |恢复已清除的 )[0-9,]+(?: cleared| 項| 项)$/.test(counterText)) {
+            if (valNorm === 'Restore') return USE_TW ? '還原已清除的 ' : '恢复已清除的 ';
+            if (valNorm === 'cleared') return USE_TW ? ' 項' : ' 项';
+        }
+        return null;
+    }
+
     function translateContextualText(node, originalVal, valNorm) {
         const p = node.parentElement;
         if (!p) return null;
@@ -2231,8 +2278,7 @@
         if (cjkGapShouldCollapse(gap)) {
             if (gap.nodeValue) {
                 collapsedGaps.set(gap, gap.nodeValue);
-                translatedValues.set(gap, '');
-                gap.nodeValue = '';
+                writeTranslatedText(gap, '');
             }
         } else if (!gap.nodeValue && collapsedGaps.has(gap)) {
             const original = collapsedGaps.get(gap);
@@ -2305,8 +2351,7 @@
         if (!base || translatedValues.get(node) !== node.nodeValue || isCodeOrEditor(node)) return;
         const out = adaptEdgeSpaces(node, base);
         if (out !== node.nodeValue) {
-            translatedValues.set(node, out);
-            node.nodeValue = out;
+            writeTranslatedText(node, out);
         }
     }
 
@@ -2372,8 +2417,7 @@
         }
         // 同一文字節點之後換回不需 SVG 的圖示名稱時，不能被「未翻譯」快取提早擋下而留著舊 SVG
         unchangedTextValues.delete(node);
-        translatedValues.set(node, '');
-        node.nodeValue = '';
+        writeTranslatedText(node, '');
         return true;
     }
 
@@ -2395,38 +2439,132 @@
         return USER_NAME_SLOTS.some(([before, after]) => isFragmentNode(prev, before) && isFragmentNode(next, after));
     }
 
+    const PLUGIN_CONTROL_LABELS = new Set([
+        'plugins', 'plugin', 'install', 'uninstall', 'enable', 'disable', 'configure', 'settings',
+        'remove', 'update', 'details', 'more', 'open marketplace', 'marketplace', 'see more',
+        'see less', 'show more', 'show less', 'active', 'disabled', 'installed', 'running',
+        'stopped', 'connected', 'not connected', 'sign in', 'sign out', 'authentication required',
+        'plugin permissions', 'plugins options', 'add', 'cancel', 'close', 'open', 'refresh',
+        'retry', 'try again', 'manage', 'back', 'delete', 'edit', 'search', 'filter', 'loading...'
+    ]);
+    const BUILTIN_AUX_LABELS = new Set([
+        'swarm', 'review', 'files', 'terminal', 'browser', 'plan', 'changes', 'diff', 'preview',
+        'editor', 'artifacts', 'problems', 'output', 'console', 'logs', 'timeline', 'inspector',
+        'search', 'overview', 'board', 'members', 'graph', 'raw', 'hive', 'open file',
+        'side question', 'side questions', 'skills used'
+    ]);
+
+    function pluginReferenceName(value) {
+        const match = value && value.match(/^(?:Open (?:the )?(.+?) plugin|App view for (.+)|Managed by the (.+?) plugin)$/i);
+        return match ? norm(match[1] || match[2] || match[3]) : null;
+    }
+
     function isPluginNameNode(node, value) {
         const el = node.nodeType === Node.ELEMENT_NODE ? node : node.parentElement;
         if (!el || typeof el.closest !== 'function' || !value || value.length > 120) return false;
         const name = el.closest('[data-plugin-name], [data-testid*="plugin-name"], [data-testid*="plugin-title"], [data-testid*="sidebar-plugin-name"], [data-testid*="sidecar-tab-title"]');
-        if (name && norm(name.textContent) === value) return true;
+        if (name) return true;
         const tab = el.closest('.agy-aux-tab-title, [data-testid*="plugin-tab"], [data-testid*="sidecar-tab"]');
-        if (tab && norm(tab.textContent) === value && !/^(Swarm|Review|Files|Terminal|Browser|Plan|Changes)$/i.test(value)) return true;
-        const dialog = el.closest('[role="dialog"]');
-        const heading = el.closest('h1, h2, h3, [role="heading"]');
-        if (dialog && heading && heading === dialog.querySelector('h1, h2, h3, [role="heading"]') &&
-            /Side Pane UI Available|Host Endpoint|側邊面板介面可用|主機端點|侧边面板界面可用|主机端点/.test(dialog.textContent)) return true;
+        const tabId = el.closest('[data-tab-id]')?.getAttribute?.('data-tab-id') || '';
+        // 2.36 以 data-tab-id 區分外掛、檔案與內建分頁，名稱剛好叫 Review 仍須保留。
+        if (/^(sidecar__|mcp_app__|file__|directory__|artifact__|virtual__)/.test(tabId) &&
+            !/^sidecar__swarm__/.test(tabId)) return true;
+        if (tab && !BUILTIN_AUX_LABELS.has(value.toLowerCase())) return true;
+
+        // 使用外掛專屬的無障礙名稱辨認同名詞條，避免把名為 Settings 的外掛誤譯成設定。
+        let cur = el;
+        for (let depth = 0; cur && depth < 6; depth++, cur = cur.parentElement) {
+            for (const attr of ['aria-label', 'title']) {
+                const reference = cur.getAttribute && pluginReferenceName(cur.getAttribute(attr));
+                if (reference && (reference === value || pluginReferenceName(value))) return true;
+            }
+        }
+
+        const dialog = el.closest('[role="dialog"], [aria-modal="true"]');
+        if (dialog && !el.closest('button, [role="button"]') &&
+            /Side Pane UI Available|Host Endpoint|側邊面板介面可用|主機端點|侧边面板界面可用|主机端点/.test(dialog.textContent)) {
+            const heading = el.closest('h1, h2, h3, [role="heading"]');
+            if (heading && heading === dialog.querySelector('h1, h2, h3, [role="heading"]')) return true;
+            // 2.36 的外掛詳細資訊標題可能只有一般文字容器，與執行狀態同列。
+            const row = el.parentElement;
+            if (row && row !== dialog && norm(el.textContent) === value && row.firstElementChild === el &&
+                row.childElementCount <= 3 && Array.from(row.children).slice(1).some(sibling =>
+                    /^(Running|Stopped|執行中|已停止|运行中)$/.test(norm(sibling.textContent)))) return true;
+        }
+
+        if (!PLUGIN_CONTROL_LABELS.has(value.toLowerCase()) && !/[.!?。！？]$/.test(value) &&
+            el.closest('nav, aside, [role="navigation"], [data-testid*="sidebar"]')) {
+            cur = el.parentElement;
+            for (let depth = 0; cur && depth < 6 && cur !== document.body; depth++, cur = cur.parentElement) {
+                const headings = Array.from(cur.children || []).filter(child =>
+                    child.matches?.('h1, h2, h3, h4, [role="heading"]'));
+                if (headings.length === 1 && !headings[0].contains(el) &&
+                    /^(Plugins|外掛程式|插件)$/.test(norm(headings[0].textContent))) return true;
+            }
+        }
         return false;
     }
 
+    // 字型與外框樣式不決定內容來源。只在程式碼框外翻譯相鄰的段落標籤；
+    // 明確禁止翻譯、輸入內容、工具資料及真正的思考正文仍完整隔離。
+    const TOOL_CHROME_BLOCK_SELECTOR = CODE_ISOLATION_SELECTOR
+        .replace(', .font-mono', '').replace(', .code-block', '');
+    const TOOL_CODE_BOX_SELECTOR = 'pre, code, .code-block, .hljs, .cm-editor, .monaco-editor';
+    function isActualThinkingBody(el) {
+        const body = typeof document !== 'undefined' ? document.body : null;
+        for (let cur = el; cur && cur !== body; cur = cur.parentElement) {
+            const trigger = cur.previousElementSibling;
+            if (trigger?.matches?.('[data-testid="thinking-collapsible-trigger"]') &&
+                /^(Thought|Thinking|已思考|正在思考|思考過程)/i.test(norm(trigger.textContent))) return true;
+        }
+        return false;
+    }
+    function hasAdjacentToolPayload(el) {
+        const body = typeof document !== 'undefined' ? document.body : null;
+        for (let cur = el, depth = 0; cur && depth < 3 && cur !== body; cur = cur.parentElement, depth++) {
+            const next = cur.nextElementSibling;
+            if (next?.matches?.(TOOL_CODE_BOX_SELECTOR) || next?.querySelector?.(TOOL_CODE_BOX_SELECTOR)) return true;
+            if (cur.childElementCount > 4 || norm(cur.textContent).length > 80 || cur.querySelector?.(TOOL_CODE_BOX_SELECTOR)) break;
+        }
+        return false;
+    }
     function translateToolChrome(node, value) {
         const el = node.parentElement;
-        if (!el || typeof el.closest !== 'function') return null;
+        if (!el || typeof el.closest !== 'function' || el.closest(TOOL_CHROME_BLOCK_SELECTOR) || isActualThinkingBody(el)) return null;
         const tool = el.closest('[data-testid*="tool-call"], [data-testid*="tool-step"]');
-        const adjacent = el.nextElementSibling || el.parentElement?.nextElementSibling;
-        if (!tool && !adjacent?.matches?.('pre, code, .code-block, .font-mono')) return null;
+        if (!tool && !hasAdjacentToolPayload(el)) return null;
+        const hasColon = value.endsWith(':');
+        const key = (hasColon ? value.slice(0, -1) : value).trim().toLowerCase();
         const labels = {
             arguments: 'Arguments', output: 'Output', result: 'Result',
             response: 'Response', input: 'Input', parameters: 'Parameters'
         };
-        const key = value.toLowerCase();
         if (!Object.prototype.hasOwnProperty.call(labels, key)) return null;
-        return map.get(labels[key]) || null;
+        const translated = map.get(labels[key]);
+        return translated ? translated + (hasColon ? '：' : '') : null;
     }
 
+    function translateIsolatedToolChrome(container) {
+        if (!container?.closest || container.closest(TOOL_CHROME_BLOCK_SELECTOR) || isActualThinkingBody(container)) return;
+        const toolSelector = '[data-testid*="tool-call"], [data-testid*="tool-step"]';
+        if (!container.closest(toolSelector) && !container.querySelector?.(toolSelector)) return;
+        const candidates = [container, ...container.querySelectorAll('span, label, div, p, h1, h2, h3, h4, summary, dt')];
+        for (const el of candidates) {
+            if (el.childNodes.length !== 1 || el.firstChild.nodeType !== Node.TEXT_NODE ||
+                el.closest(TOOL_CHROME_BLOCK_SELECTOR) || !el.closest(toolSelector) || !hasAdjacentToolPayload(el)) continue;
+            const node = el.firstChild;
+            const translated = translateToolChrome(node, norm(node.nodeValue));
+            if (translated && translated !== node.nodeValue) {
+                writeTranslatedText(node, translated);
+            }
+        }
+    }
+
+    let translationDepth = 0;
     function translateNode(node) {
+        if (!node || (translationDepth === 0 && !mayTranslateDocument())) return;
+        translationDepth++;
         try {
-            if (!node || !mayTranslateDocument()) return;
 
             if (node.nodeType === Node.DOCUMENT_FRAGMENT_NODE) {
                 if (node.host && isCodeOrEditor(node.host)) return;
@@ -2437,13 +2575,18 @@
             if (node.nodeType === Node.ELEMENT_NODE) {
                 const tag = node.tagName.toUpperCase();
                 if (SKIP_TAGS.includes(tag)) return;
+                if (isCodeOrEditor(node, true)) {
+                    translateIsolatedToolChrome(node);
+                    return;
+                }
                 // 翻译属性：placeholder, title, aria-label, aria-description (即使输入框获焦时也应正常汉化 placeholder 提示)
                 const inSwarmEl = isSwarmUiContext(node);
                 for (const attr of ['placeholder', 'title', 'aria-label', 'aria-description']) {
                     const v = node.getAttribute(attr);
                     if (v) {
                         const t = norm(v);
-                        if (/^\/[a-zA-Z0-9_.:-]+$/.test(t)) continue;
+                        if (/^\/[a-zA-Z0-9_.:-]+$/.test(t) || pluginReferenceName(t)) continue;
+                        if (attr === 'title' && node.matches?.('.agy-aux-tab-title') && t !== norm(node.textContent)) continue;
                         // Attribute values can be a command's accessible name even when
                         // its visible text node is protected separately. Never translate
                         // a command token or a Thinking Effort option in that context.
@@ -2472,6 +2615,10 @@
                         }
                         newAttr = keepSourceEllipsis(v, newAttr);
                         if (newAttr && newAttr !== v) {
+                            let originals = originalAttributeValues.get(node);
+                            if (!originals) originalAttributeValues.set(node, originals = new Map());
+                            const previous = originals.get(attr);
+                            originals.set(attr, { source: previous && previous.value === v ? previous.source : v, value: newAttr });
                             node.setAttribute(attr, newAttr);
                             if (attr === 'placeholder' && 'placeholder' in node) {
                                 node.placeholder = newAttr;
@@ -2495,18 +2642,15 @@
                             const v = tc.nodeValue;
                             const moreTail = v.trim().match(/^more(\.\.\.|…)?$/i);
                             if (v === 'Show ' || norm(v) === 'Show') {
-                                tc.nodeValue = USE_TW ? '顯示另外 ' : '显示另外 ';
-                                translatedValues.set(tc, tc.nodeValue);
+                                writeTranslatedText(tc, USE_TW ? '顯示另外 ' : '显示另外 ');
                             } else if (moreTail) {
-                                tc.nodeValue = (USE_TW ? ' 個' : ' 个') + (moreTail[1] || '');
-                                translatedValues.set(tc, tc.nodeValue);
+                                writeTranslatedText(tc, (USE_TW ? ' 個' : ' 个') + (moreTail[1] || ''));
                             }
                         }
                     } else if (textChildren.length === 1 && node.childNodes.length === 1) {
                         const m = elText.match(/^Show\s+(\d+)\s+more(\.\.\.|…)?$/i);
                         if (m) {
-                            textChildren[0].nodeValue = (USE_TW ? ('顯示另外 ' + m[1] + ' 個') : ('显示另外 ' + m[1] + ' 个')) + (m[2] || '');
-                            translatedValues.set(textChildren[0], textChildren[0].nodeValue);
+                            writeTranslatedText(textChildren[0], (USE_TW ? ('顯示另外 ' + m[1] + ' 個') : ('显示另外 ' + m[1] + ' 个')) + (m[2] || ''));
                         }
                     }
                 }
@@ -2517,8 +2661,7 @@
                     for (const tc of textChildren) {
                         const v = tc.nodeValue;
                         if (v === 'Use ' || norm(v) === 'Use') {
-                            tc.nodeValue = '使用 ';
-                            translatedValues.set(tc, tc.nodeValue);
+                            writeTranslatedText(tc, '使用 ');
                         }
                     }
                 }
@@ -2558,8 +2701,7 @@
                 if (/^Get Anything Done with\s+(.+)$/i.test(elText)) {
                     const textChildren = Array.from(node.childNodes).filter(c => c.nodeType === Node.TEXT_NODE);
                     if (textChildren.length >= 2 && norm(textChildren[0].nodeValue) === 'Get Anything Done with') {
-                        textChildren[0].nodeValue = USE_TW ? '使用 ' : '用 ';
-                        translatedValues.set(textChildren[0], textChildren[0].nodeValue);
+                        writeTranslatedText(textChildren[0], USE_TW ? '使用 ' : '用 ');
                         const suffixNode = document.createTextNode(' 搞定一切');
                         translatedValues.set(suffixNode, suffixNode.nodeValue);
                         node.appendChild(suffixNode);
@@ -2572,11 +2714,9 @@
                     for (const tc of textChildren) {
                         const n = norm(tc.nodeValue);
                         if (n === 'Available for') {
-                            tc.nodeValue = USE_TW ? '適用於 ' : '适用于 ';
-                            translatedValues.set(tc, tc.nodeValue);
+                            writeTranslatedText(tc, USE_TW ? '適用於 ' : '适用于 ');
                         } else if (n === 'project') {
-                            tc.nodeValue = USE_TW ? ' 專案' : ' 项目';
-                            translatedValues.set(tc, tc.nodeValue);
+                            writeTranslatedText(tc, USE_TW ? ' 專案' : ' 项目');
                         }
                     }
                 }
@@ -2614,8 +2754,7 @@
                 if (translatedValues.get(node) !== originalVal) {
                     const permChoiceTrans = translatePermissionChoice(originalVal);
                     if (permChoiceTrans && permChoiceTrans !== originalVal) {
-                        translatedValues.set(node, permChoiceTrans);
-                        node.nodeValue = permChoiceTrans;
+                        writeTranslatedText(node, permChoiceTrans);
                         return;
                     }
                 }
@@ -2628,14 +2767,12 @@
                     (node.parentElement.getAttribute && node.parentElement.getAttribute('value')?.startsWith('fastpick-show-more:'))
                 )) {
                     if (originalVal === 'Show ' || norm(originalVal) === 'Show') {
-                        node.nodeValue = USE_TW ? '顯示另外 ' : '显示另外 ';
-                        translatedValues.set(node, node.nodeValue);
+                        writeTranslatedText(node, USE_TW ? '顯示另外 ' : '显示另外 ');
                         return;
                     }
                     const moreTail = originalVal.trim().match(/^more(\.\.\.|…)?$/i);
                     if (moreTail) {
-                        node.nodeValue = (USE_TW ? ' 個' : ' 个') + (moreTail[1] || '');
-                        translatedValues.set(node, node.nodeValue);
+                        writeTranslatedText(node, (USE_TW ? ' 個' : ' 个') + (moreTail[1] || ''));
                         return;
                     }
                 }
@@ -2654,16 +2791,14 @@
                 const cachedValue = translatedValues.get(node);
                 if ((valNorm === 'New' || (cachedValue === originalVal && valNorm === map.get('New'))) && isModelMenuText(node)) {
                     if (originalVal !== '新') {
-                        translatedValues.set(node, '新');
-                        node.nodeValue = '新';
+                        writeTranslatedText(node, '新');
                     }
                     return;
                 }
                 if ((valNorm === 'New' || (cachedValue === originalVal && valNorm === map.get('New'))) && node.parentElement?.getAttribute?.('data-testid') === 'swarm-unread-divider') {
                     const unreadLabel = USE_TW ? '新訊息' : '新消息';
                     if (originalVal !== unreadLabel) {
-                        translatedValues.set(node, unreadLabel);
-                        node.nodeValue = unreadLabel;
+                        writeTranslatedText(node, unreadLabel);
                     }
                     return;
                 }
@@ -2683,15 +2818,13 @@
                 // 輸入框底部權限預設膠囊鈕為 shrink-0 + whitespace-nowrap，雙語括號譯名會擠壓同列的模型選擇鈕，改用短標籤
                 if (Object.prototype.hasOwnProperty.call(PERMISSION_PILL_LABELS, valNorm) && node.parentElement?.closest?.('[data-testid="permissions-selector-trigger"]')) {
                     const pillLabel = PERMISSION_PILL_LABELS[valNorm][USE_TW ? 1 : 0];
-                    translatedValues.set(node, pillLabel);
-                    node.nodeValue = pillLabel;
+                    writeTranslatedText(node, pillLabel);
                     return;
                 }
 
                 // 側邊分頁的蜂群分頁標題固定為 "Swarm"；字典刻意不收這個字（避免 /swarm 指令被翻），這裡單獨處理以和關閉鈕「關閉蜂群」一致
                 if (valNorm === 'Swarm' && node.parentElement?.closest?.('.agy-aux-tab-title')) {
-                    translatedValues.set(node, '蜂群');
-                    node.nodeValue = '蜂群';
+                    writeTranslatedText(node, '蜂群');
                     return;
                 }
 
@@ -2703,8 +2836,10 @@
                 const scopedModelHit = (scopedSwarmHit === null && valNorm === 'Recommended' && isModelMenuText(node))
                     ? (USE_TW ? '推薦' : '推荐')
                     : null;
-                const commonTrans = scopedSwarmHit !== null
-                    ? scopedSwarmHit
+                const counterHit = translateCounterFragment(node, valNorm);
+                const commonTrans = counterHit !== null
+                    ? counterHit
+                    : scopedSwarmHit !== null ? scopedSwarmHit
                     : (scopedModelHit !== null ? scopedModelHit : (translateToolChrome(node, valNorm) || translateExactOrDynamic(valNorm)));
                 if (commonTrans !== null) {
                     newVal = commonTrans;
@@ -2757,27 +2892,91 @@
                     edgeSpacedBase.delete(node);
                 }
                 if (newVal !== originalVal) {
-                    translatedValues.set(node, newVal);
-                    node.nodeValue = newVal;
+                    writeTranslatedText(node, newVal);
                 } else {
                     unchangedTextValues.set(node, originalVal);
                 }
             }
-        } catch (e) {}
+        } catch (e) {
+        } finally {
+            translationDepth--;
+        }
     }
 
+    function isEditableContent(node) {
+        const el = node.nodeType === Node.ELEMENT_NODE ? node : node.parentElement;
+        return Boolean(el && (el.isContentEditable || el.closest?.('[contenteditable="true"], [contenteditable="plaintext-only"], [contenteditable=""], [data-lexical-editor], input, textarea')));
+    }
+
+    function restoreOwnedText(node) {
+        if (!originalTextValues.has(node) || isEditableContent(node)) return;
+        const source = originalTextValues.get(node);
+        if (translatedValues.get(node) !== node.nodeValue) {
+            originalTextValues.delete(node);
+            return;
+        }
+        const value = norm(source);
+        if (!isCodeOrEditor(node) && !isPluginNameNode(node, value) &&
+            !isSlashCommandNameNode(node, value) && !isModelEffortLabelProtected(node, value) && !isUserNameSlot(node)) return;
+        originalTextValues.delete(node);
+        translatedValues.delete(node);
+        edgeSpacedBase.delete(node);
+        collapsedGaps.delete(node);
+        if (isIconFallbackSvg(node.previousSibling)) node.previousSibling.remove();
+        node.nodeValue = source;
+    }
+
+    function restoreOwnedAttributes(node) {
+        if (isEditableContent(node)) return;
+        const originals = originalAttributeValues.get(node);
+        if (!originals) return;
+        for (const [attr, record] of originals) {
+            if (node.getAttribute(attr) !== record.value) {
+                originals.delete(attr);
+            } else if (isCodeOrEditor(node, true) || isPluginNameNode(node, norm(record.source)) ||
+                isSlashCommandNameNode(node, norm(record.source)) || isModelEffortLabelProtected(node, norm(record.source))) {
+                originals.delete(attr);
+                node.setAttribute(attr, record.source);
+            }
+        }
+    }
+
+    function invalidateUnchangedText(root) {
+        if (root.nodeType === Node.TEXT_NODE) {
+            // 只還原仍等於本套件最後寫入的內容，應用程式重新寫過的文字不作推測。
+            restoreOwnedText(root);
+            unchangedTextValues.delete(root);
+            longMissCache.delete(root);
+        } else {
+            for (const child of Array.from(root.childNodes || [])) invalidateUnchangedText(child);
+            if (root.shadowRoot) invalidateUnchangedText(root.shadowRoot);
+            restoreOwnedAttributes(root);
+        }
+    }
+
+    let documentActivated = false;
     const observer = typeof MutationObserver === 'function' ? new MutationObserver(mutations => {
         if (!mayTranslateDocument()) return;
+        if (!documentActivated) { startEngine(); return; }
+        // MutationObserver 已將同步變更收成一批，直接去除重複及祖孫項目，保留既有更新時序。
+        const pending = new Set();
+        const invalidate = new Set();
+        const menuTargets = new Set();
         for (const m of mutations) {
             if (m.type === 'childList') {
                 if (m.removedNodes && m.removedNodes.length > 0) refreshGapsAtRemoval(m);
+                for (const child of m.target.childNodes || []) {
+                    if (child.nodeType === Node.TEXT_NODE && unchangedTextValues.has(child)) {
+                        unchangedTextValues.delete(child);
+                    }
+                }
                 for (const n of m.addedNodes) {
-                    translateNode(n);
-                    refreshGapsAround(n);
+                    pending.add(n);
+                    invalidate.add(n);
                     if (n && n.nodeType === Node.ELEMENT_NODE && !n.shadowRoot && typeof queueMicrotask === 'function') {
                         queueMicrotask(() => {
                             try {
-                                if (n.shadowRoot) {
+                                if (n.shadowRoot && n.isConnected !== false) {
                                     observeRoot(n.shadowRoot);
                                     translateNode(n.shadowRoot);
                                 }
@@ -2786,21 +2985,39 @@
                     }
                 }
             } else if (m.type === 'characterData') {
-                translateNode(m.target);
-                refreshGapsAround(m.target);
-            } else if (m.type === 'attributes') {
-                translateNode(m.target);
-                if (m.attributeName === 'aria-label' || m.attributeName === 'aria-labelledby') {
-                    refreshMenusLabelledBy(m.target);
-                    // 字型圖示宿主的無障礙名稱改了：補畫的 SVG 跟著調整（宿主拿掉名稱後改由 SVG 帶圖示名稱）
-                    const fallbackSvg = Array.from(m.target.children || []).find(isIconFallbackSvg);
-                    if (fallbackSvg) syncIconFallbackA11y(m.target, fallbackSvg);
+                // 本套件剛寫入的譯文不必再翻譯；空白仍依目前相鄰節點更新。
+                if (translatedValues.get(m.target) !== m.target.nodeValue) {
+                    unchangedTextValues.delete(m.target);
+                    pending.add(m.target);
+                } else {
+                    refreshGapsAround(m.target);
                 }
+            } else if (m.type === 'attributes') {
+                pending.add(m.target);
+                invalidate.add(m.target);
+                if (m.attributeName === 'aria-label' || m.attributeName === 'aria-labelledby') menuTargets.add(m.target);
             }
+        }
+        for (const node of pending) {
+            if (node.isConnected === false) continue;
+            let covered = false;
+            for (let parent = node.parentNode; parent; parent = parent.parentNode || parent.host) {
+                if (pending.has(parent)) { covered = true; break; }
+            }
+            if (covered) continue;
+            // 重新插入的節點可能已換了用途，不能沿用外掛名稱或其他情境的未翻譯快取。
+            if (invalidate.has(node)) invalidateUnchangedText(node);
+            translateNode(node);
+            refreshGapsAround(node);
+        }
+        for (const target of menuTargets) {
+            refreshMenusLabelledBy(target);
+            const fallbackSvg = Array.from(target.children || []).find(isIconFallbackSvg);
+            if (fallbackSvg) syncIconFallbackA11y(target, fallbackSvg);
         }
     }) : null;
 
-    const obsOpts = { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['placeholder', 'title', 'aria-label', 'aria-description', 'aria-labelledby', 'role'] };
+    const obsOpts = { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['placeholder', 'title', 'aria-label', 'aria-description', 'aria-labelledby', 'role', 'data-testid', 'data-plugin-name', 'translate', 'contenteditable'] };
     const observedRoots = new WeakSet();
 
     function observeRoot(root) {
@@ -2810,9 +3027,16 @@
     }
 
     const startEngine = () => {
-        if (typeof document === 'undefined' || !mayTranslateDocument()) return;
-        hookNativeContextMenu();
+        if (typeof document === 'undefined') return;
         const obsTarget = document.documentElement || document.body;
+        if (!mayTranslateDocument()) {
+            // 本機內建文件可能稍後才掛上標記；等待 DOM 更新，不靠固定六秒時限。
+            if (obsTarget && isBuiltInSidecarSource()) observeRoot(obsTarget);
+            return;
+        }
+        documentActivated = true;
+        hookNativeContextMenu();
+        hookShadowRoots();
         const walkTarget = document.body || document.documentElement;
         if (obsTarget) {
             try {
@@ -2830,7 +3054,8 @@
         window.__agCnRuntimeStart = startEngine;
     }
 
-    if (mayTranslateDocument() && typeof Element !== 'undefined' && Element.prototype && typeof Element.prototype.attachShadow === 'function' && !Element.prototype.attachShadow._agCnHooked) {
+    function hookShadowRoots() {
+        if (typeof Element === 'undefined' || !Element.prototype || typeof Element.prototype.attachShadow !== 'function' || Element.prototype.attachShadow._agCnHooked) return;
         const origAttachShadow = Element.prototype.attachShadow;
         const hookedAttachShadow = function() {
             const sr = origAttachShadow.apply(this, arguments);

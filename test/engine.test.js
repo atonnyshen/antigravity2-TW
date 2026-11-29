@@ -1275,6 +1275,7 @@ test('install20 and restore20 clean temp dirs from resourcesDir before resignFn 
     const { install20, restore20 } = require('../localization_engine');
     const root = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'ag-engine-resign-'));
     t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+    t.mock.method(os, 'homedir', () => root);
     const source = path.join(root, 'source');
     const resources = path.join(root, 'Antigravity.app', 'Contents', 'Resources');
     fs.mkdirSync(path.join(source, 'dist'), { recursive: true });
@@ -2108,7 +2109,7 @@ test('v3.8.3 protects plugin names and external frames while localizing native t
         '<span id="normal">Settings</span><div id="tool" data-testid="tool-call-result"><span id="label">arguments</span><pre id="code">arguments</pre></div>' +
         '<span id="identifier">arguments</span><span id="exit">Exited with code 7</span>' +
         '<span translate="no" id="optout">Arguments</span>' +
-        '<iframe id="external"></iframe><iframe id="builtin"></iframe></body></html>', { runScripts: 'outside-only' });
+        '<iframe id="external"></iframe><div data-sidecar-id="swarm/swarm_board"><iframe data-testid="sidecar-iframe" id="builtin"></iframe></div></body></html>', { runScripts: 'outside-only' });
     try {
         const prefix = js.slice(0, js.indexOf('    const observer ='));
         const run = win => {
@@ -2144,7 +2145,7 @@ test('v3.8.3 protects plugin names and external frames while localizing native t
 });
 
 // v3.8.2：一鍵安裝捷徑以 sudo 執行安裝器時對 App 的寫入。careful 是 root 執行時的預設，測試以目前使用者模擬；
-// 安裝流程會清除家目錄裡的 Electron 快取，測試把 HOME 指到夾具目錄，不動本機的快取
+// 安裝流程會清除家目錄裡的 Electron 快取，測試將 homedir 限定於夾具目錄，不動本機的快取
 const INTEGRITY_PLIST = hash => `<?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0"><dict>
 <key>CFBundleExecutable</key><string>Antigravity</string>
@@ -2157,12 +2158,7 @@ async function fakeMacApp(t, prefix) {
     const asar = await import('@electron/asar');
     const root = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), prefix));
     t.after(() => fs.rmSync(root, { recursive: true, force: true }));
-    const home = process.env.HOME;
-    process.env.HOME = root;
-    t.after(() => {
-        if (home === undefined) delete process.env.HOME;
-        else process.env.HOME = home;
-    });
+    t.mock.method(os, 'homedir', () => root);
     const source = path.join(root, 'source');
     const app = path.join(root, 'Antigravity.app');
     const contents = path.join(app, 'Contents');
@@ -2292,7 +2288,11 @@ test('as root, re-signing updates Info.plist only inside the checked Contents an
     };
     const ok = resignAppOnMac(f.resources, { careful: true, exec });
     assert.equal(fs.readFileSync(victim, 'utf8'), victimContent, '不得經由連結改寫 Info.plist 指向的檔案');
-    assert.equal(ok, true);
+    assert.equal(ok, false, '完整性資料無法安全更新時不可回報簽章成功');
+    assert.deepEqual(calls, [], '失敗時不執行 xattr 或 codesign');
+    fs.unlinkSync(plist);
+    fs.renameSync(plist + '.orig', plist);
+    assert.equal(resignAppOnMac(f.resources, { careful: true, exec }), true);
     assert.deepEqual(calls.map(c => c.argv), [
         ['/usr/bin/xattr', '-c', '-r', '-s', '.'],
         ['/usr/bin/codesign', '--force', '--deep', '--sign', '-', '.']

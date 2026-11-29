@@ -6,6 +6,7 @@ const child_process = require('child_process');
 
 const { readAsarLayout, patchAsarArchive, validateAsarCandidate } = require('./src/asar_patcher');
 const { validateRuntimeRulesObject } = require('./src/rules_schema');
+const { withAsarIntegrity, readRegularNoFollow, writeFileReplacing } = require('./src/asar_integrity');
 const runLock = require('./src/run_lock');
 const {
     patchPreloadJs,
@@ -156,8 +157,8 @@ if (USE_TW) {
         "[修改] 正在向 updater.js 注入更新弹窗汉化...": "[修改] 正在向 updater.js 注入更新彈出視窗漢化...",
         "[修改] 更新弹窗汉化注入成功！": "[修改] 更新彈出視窗漢化注入成功！",
         "[修改] 更新弹窗已是汉化版本，无需重复注入。": "[修改] 更新彈出視窗已是繁中版本，無須重複注入。",
-        "[修改] 正在向 utils.js 注入伴生面板 (Sidecar) 汉化钩子...": "[修改] 正在向 utils.js 注入伴生面板 (Sidecar) 漢化掛鉤...",
-        "[修改] 伴生面板 (Sidecar) 汉化钩子注入成功！": "[修改] 伴生面板 (Sidecar) 漢化掛鉤注入成功！",
+        "[修改] 正在向 utils.js 注入伴生面板 (Sidecar) 汉化钩子...": "[修改] 正在為側邊面板（Sidecar）加入繁中處理...",
+        "[修改] 伴生面板 (Sidecar) 汉化钩子注入成功！": "[修改] 側邊面板（Sidecar）的繁中處理已加入。",
         "[警告] 未能在 utils.js 中找到 Sidecar 钩子插入点。": "[警告] 未能在 utils.js 中找到 Sidecar 掛鉤插入點。",
         "[打包] 正在使用原生引擎生成并校验汉化候选包...": "[打包] 正在使用原生引擎產生並校驗漢化候選包...",
         "[√] Antigravity 2.0 汉化部署完成！": "[√] Antigravity 2.0 繁體中文化套用完成！",
@@ -190,7 +191,7 @@ if (USE_TW) {
         "[任务] 已同步更新 macOS 背景守护快照并刷新状态，避免旧版回滚。": "[任務] 已同步更新 macOS 背景守護快照並重新整理狀態，避免舊版回滾。",
         "[任务] 已重新注册 Windows 排程路径至当前目录，避免旧版目录回滚。": "[任務] 已重新註冊 Windows 排程路徑至目前目錄，避免舊版目錄回滾。",
         "[警告] 检测到系统级背景守护 (LaunchDaemon) 无写入权限，请执行 sudo bash ./install_macos_autowatcher.sh --daemon 同步更新，以免旧版守护回滚 app.asar。": "[警告] 偵測到系統級背景守護 (LaunchDaemon) 缺乏寫入權限，請執行 sudo bash ./install_macos_autowatcher.sh --daemon 同步更新，以免舊版守護回滾 app.asar。",
-        "[任务] 无法触发背景守护同步（可能权限不足或排程未启动），下次定时巡检仍会自动生效。": "[任務] 無法觸發背景守護同步（可能權限不足或排程未啟動），下次排程巡檢仍會自動生效。",
+        "[任务] 无法触发背景守护同步（可能权限不足或排程未启动），下次定时巡检仍会自动生效。": "[任務] 背景守護同步未完成，請檢查權限、排程與日誌後重新安裝守護。",
         "[错误] 管理员提权执行失败或用户取消了密码输入。": "[錯誤] 管理員提權執行失敗或使用者取消了密碼輸入。",
         "语法校验失败 (": "語法校驗失敗 (",
         "[提示] 临时目录已保留: ": "[提示] 暫存目錄已保留: ",
@@ -208,7 +209,8 @@ if (USE_TW) {
                         res = res.split(k).join(v);
                     }
                 }
-                return res;
+                return res.replace(/\[修改\] 任务栏菜单汉化注入成功（(\d+) 处）！/g,
+                    '[修改] 系統匣選單繁中化已完成（$1 處）。');
             }
             return arg;
         });
@@ -615,18 +617,6 @@ function resolveMacAppBundle(dir) {
     return null;
 }
 
-// ElectronAsarIntegrity 記錄 app.asar 標頭的 SHA-256。回傳更新後的 Info.plist 內容，不需要更新時原樣回傳；
-// readAsar 只在 Info.plist 含有這個項目時才讀取
-function withAsarIntegrity(plistContent, readAsar) {
-    if (!plistContent.includes('ElectronAsarIntegrity')) return plistContent;
-    const integrityRegex = /(<key>ElectronAsarIntegrity<\/key>[\s\S]*?<key>Resources\/app\.asar<\/key>[\s\S]*?<key>hash<\/key>\s*<string>)[a-fA-F0-9]{64}(<\/string>)/;
-    if (!integrityRegex.test(plistContent)) return plistContent;
-    const asarBuf = readAsar();
-    const headerStrSize = asarBuf.readUInt32LE(12);
-    const headerHash = crypto.createHash('sha256').update(asarBuf.subarray(16, 16 + headerStrSize)).digest('hex');
-    return plistContent.replace(integrityRegex, `$1${headerHash}$2`);
-}
-
 // 清除擴充屬性後以 ad-hoc 深度簽章。以 /usr/bin 下的絕對路徑執行、不經 shell，不受 PATH 與路徑裡的引號影響。
 // -s：App 裡的連結只處理連結本身（實測 xattr -r 會跟隨指向檔案的連結，清除套件外那個檔案的屬性）；
 // 套件內連結指向的檔案在走訪實際目錄時照常清除。as 指定執行身分（root 安裝時為 App 的擁有者）
@@ -683,7 +673,10 @@ function resignAppOnMac(anyPath, { careful = isRootProcess(), dirs = null, exec 
                     console.log('[签名] 已同步更新 macOS Info.plist 中的 ElectronAsarIntegrity 校验值。');
                 }
             }
-        } catch (e) {}
+        } catch (error) {
+            console.warn(`[警告] 無法更新 Info.plist 的 ASAR 完整性資料，未重新簽章：${error.message}`);
+            return false;
+        }
         return signBundle(targetApp, targetApp, { exec });
     } else {
         console.warn(`[警告] 未能从路径 ${anyPath} 识别到有效的 .app 路径，跳过重新签名。`);
@@ -712,7 +705,10 @@ function resignVerifiedApp(anyPath, dirs, exec) {
                 { mode: plist.st.mode & 0o777, sync: true }));
             console.log('[签名] 已同步更新 macOS Info.plist 中的 ElectronAsarIntegrity 校验值。');
         }
-    } catch (e) {}
+    } catch (error) {
+        console.warn(`[警告] 無法更新 Info.plist 的 ASAR 完整性資料，未重新簽章：${error.message}`);
+        return false;
+    }
     const { uid } = verified.app.st;
     const as = uid !== 0 ? accountCredentials(uid) : {};
     if (!as) {
@@ -891,19 +887,6 @@ function inspectInstallDirs(resourcesDir) {
 
 function inVerifiedDir(dir, fn) {
     return runLock.inDirNoFollow(dir.path, st => st.dev === dir.st.dev && st.ino === dir.st.ino, fn);
-}
-
-// 以不跟隨連結的方式讀取目前工作目錄裡的一般檔案；O_NONBLOCK 讓 FIFO 等特殊檔案不會卡住開啟
-function readRegularNoFollow(name) {
-    const flags = fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0) | (fs.constants.O_NONBLOCK || 0);
-    const fd = fs.openSync(name, flags);
-    try {
-        const st = fs.fstatSync(fd);
-        if (!st.isFile()) throw new Error('拒絕讀取非一般檔案：' + name);
-        return { content: fs.readFileSync(fd), st };
-    } finally {
-        fs.closeSync(fd);
-    }
 }
 
 // root 寫進一般使用者目錄的檔案交給該目錄的擁有者；目錄屬於 root 時留給 root
@@ -1195,30 +1178,6 @@ function syncRuntimes(session, sourceDir, runtimes, careful) {
             }
         } catch {}
         session.synced.push(rtDir);
-    }
-}
-
-// 先寫入同一目錄裡唯一名稱的暫存檔（wx：已有同名項目就失敗，不跟隨連結），再改名取代。
-// root 寫入使用者的執行目錄時，目標若被換成連結，改名只會取代連結本身，不會寫進連結指向的檔案
-// owner 只能用在已核對身分的目錄（以相對名稱寫入）：上層目錄可被使用者替換時，交出擁有者會讓使用者擁有落在系統目錄裡的檔案。
-// mode 指定時精確設定權限（不受 umask 影響）；sync 在改名前寫入磁碟（置換 App 檔案時使用）
-function writeFileReplacing(file, content, owner = null, { mode, sync = false } = {}) {
-    const temp = `${file}.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp`;
-    const data = Buffer.isBuffer(content) ? content : Buffer.from(content);
-    try {
-        const fd = fs.openSync(temp, 'wx', mode === undefined ? 0o644 : mode);
-        try {
-            for (let offset = 0; offset < data.length;) offset += fs.writeSync(fd, data, offset, data.length - offset);
-            if (mode !== undefined) fs.fchmodSync(fd, mode);
-            if (owner) fs.fchownSync(fd, owner.uid, owner.gid);
-            if (sync) fs.fsyncSync(fd);
-        } finally {
-            fs.closeSync(fd);
-        }
-        fs.renameSync(temp, file);
-    } catch (error) {
-        try { fs.unlinkSync(temp); } catch {}
-        throw error;
     }
 }
 

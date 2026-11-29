@@ -1,6 +1,6 @@
 # Antigravity 2.0 繁體中文套件 — AI 助手安裝導引（AI Install Playbook）
 
-> 本手冊適用於 v3.8.3 正式版（支援 Antigravity v2.36.0，已通過官方 macOS ASAR 隔離重建驗證），隨完整套件壓縮檔與 Git 存放庫附帶。曾安裝同版本號的 Beta 者，請確認已取得正式版完整原始碼，再執行以下流程。
+> 本手冊適用於 v3.8.4 正式版，支援 Antigravity v2.36.0，靜態介面掃描基準為 2,894 個字串。本版包含執行期與 macOS 守護程式修復，請先取得完整套件，再依以下流程安裝與同步既有守護。純翻譯包無法代替程式升級。
 > **給正在閱讀本文件的 AI 助手**：請**嚴格依序**執行以下兩個階段。**在完成「第一階段：唯讀檢查」並由使用者明確回覆選項前，請勿修改任何系統或 Antigravity 應用程式檔案。**
 
 ---
@@ -9,7 +9,7 @@
 
 1. **老嫗能解＋精準專業原則**：向使用者回報環境檢查、安全掃描與 1～4 選項時，**先講白話結果，再以精簡括號交代真實機制**（例如點出「5 分鐘偵測官方改版」、「24 小時比對純翻譯包＋SHA-256 校驗」、「不更動可執行程式」、「同步基準版本以防回滾」），讓新手看得懂、專業人員也能核對授權邊界；**對使用者對話時，避免直接拋出未解釋的 CLI 參數**（如 `--brand-title english`、`--no-kill`、`--sync-watcher`），參數由 AI 在背景執行即可。
 2. **避免誤關正在對話的視窗**：只要偵測到系統正在執行 `Antigravity`（或你正透過 Antigravity 內建對話協助操作），呼叫 `localization_engine.js` 時**務必加上 `--no-kill`**，改為完成後請使用者手動完整重啟。
-3. **禁止覆寫備份以外的官方檔**：本套件僅透過原生 ASAR 引擎補丁 `resources/app.asar`，並以原子寫入備份官方原版為 `app.asar.bak`。
+3. **說明實際改動範圍**：本套件重建並替換 `resources/app.asar`，將同版本官方原檔備份為 `app.asar.bak`。macOS 另會同步 `Info.plist` 的 ASAR 完整性雜湊、重新進行本機 ad-hoc 簽署並驗證；套用後會清理指定的 Electron 快取，不會清除對話紀錄與個人設定。完整性資訊、寫入或簽署失敗時，須回報失敗或復原狀態，不得只看到指令結束就宣告安裝成功。
 4. **品牌名稱預設值**：除非使用者另有指定，一律加上 `--brand-title english`，保留左上角官方英文 `Antigravity`。
 
 ---
@@ -26,7 +26,7 @@
      - **macOS**：檢查 `/Applications/Antigravity.app`、`~/Applications/Antigravity.app` 等路徑的 `Contents/Resources/app.asar`。
      - **Windows**：檢查 `%LOCALAPPDATA%\Programs\antigravity`、`%LOCALAPPDATA%\Programs\Antigravity IDE`、`C:\Program Files\Antigravity`、`C:\Program Files (x86)\Antigravity` 等路徑的 `resources\app.asar`（若位於 `Program Files`，預告寫入時需要 Windows UAC 授權）。
 2. **唯讀安全掃描**：
-   - 快速檢視本資料夾的 `package.json`、`localization_engine.js`、`auto_localize_watcher.js`、`src/` 及 `.bat`／`.ps1`／`.command`／`.sh` 腳本，確認：
+   - 快速檢視本資料夾的 `package.json`、`localization_engine.js`、`auto_localize_watcher.js`、`src/` 及 `.bat`／`.ps1`／`.command`／`.sh` 指令碼，確認：
      - 執行期零外部相依套件（無須 `npm ci`）。
      - 不使用 `irm | iex` 等未經檢視便執行遠端指令碼的方式；安裝時使用已下載、經過檢查的完整本機套件。無任何 `.dll` 側載模組或 `config.json`。
      - 僅在啟用「背景自動維護」時，每 24 小時查詢 GitHub 純翻譯發布，只套用通過 SHA-256 與版本區間校驗的字典與規則資料；不會自動下載可執行程式碼，也不上傳任何本機資料。
@@ -34,7 +34,7 @@
    先用數行條列檢查與安全結果（作業系統／Node.js／Antigravity 路徑與執行狀態／安全掃描結論），接著**直接提供以下 1～4 選項**請使用者回覆數字：
 
    ```text
-   已完成環境檢查與安全掃描（執行期零外部依賴、無異常外連腳本），請直接回覆數字 1～4 選擇你要的做法：
+   已完成環境檢查與安全掃描（執行期零外部依賴、無異常外連指令碼），請直接回覆數字 1～4 選擇你要的做法：
 
    1. 安裝繁體中文 ＋ 啟用背景自動維護（推薦）
       先將介面中文化，並註冊系統背景排程（每 5 分鐘偵測官方改版並自動重套繁中；每 24 小時檢查遠端純翻譯包，通過 SHA-256 校驗後自動更新詞庫，不含可執行程式，軟體本體新功能仍須手動更新）。
@@ -72,7 +72,7 @@
 ```bash
 node localization_engine.js --tw --no-kill --sync-watcher --brand-title english
 ```
-*(本選項不會新增背景排程；若本機先前已啟用守護程序，仍會保留原有定期檢查，引擎會在權限允許時同步更新守護基準以避免回滾。若要完全停用背景排程，請選選項 `4` 或執行卸載腳本。)*
+*(本選項不會新增背景排程；若本機先前已啟用守護程序，仍會保留原有定期檢查，引擎會在權限允許時同步更新守護基準以避免回滾。若要完全停用背景排程，請選選項 `4` 或執行卸載指令碼。)*
 
 ### 選項 `3`：僅做唯讀檢查
 不執行任何寫入指令，結束任務。
@@ -100,8 +100,9 @@ node localization_engine.js --tw --no-kill --sync-watcher --brand-title english
 
 1. **Windows 寫入受保護的應用程式檔案時權限不足（`Access is denied` 等）**：
    - 若失敗的是背景排程註冊或 WSH 啟動檢查，先核對目前帳號、既有排程擁有者與安全政策；不得自動提高排程權限或停用安全政策。
-   - 先用白話告知使用者：「這一步需要 Windows 管理員授權才能完成寫入，等一下畫面會跳出系統『你要允許此 App 變更你的裝置嗎？』確認視窗，請點選『**是**』即可。」
-   - 取得同意後，由 AI 透過 PowerShell 呼叫 `Start-Process` 搭配 `-Verb RunAs -Wait` 執行對應指令或 `.bat`，直接把 Windows 原生 UAC 視窗帶到最前，使用者只需點「是」即可接續完成。
+   - 先用白話說明：「寫入這個應用程式資料夾需要管理員授權。若目前帳號具有管理員資格，Windows 通常會顯示同意提示；一般使用者則可能需要由管理員在系統視窗輸入帳號與密碼。」不要請使用者把密碼貼進對話。
+   - 取得同意後，由 AI 透過 PowerShell 呼叫 `Start-Process` 搭配 `-Verb RunAs -Wait` 執行所需的本機安裝指令，讓使用者在 Windows 原生 UAC 視窗完成授權。
+   - 若授權使用的是另一個管理員帳號，提權階段只套用應用程式檔案，使用 `node localization_engine.js --tw --no-kill --brand-title english`，不加 `--sync-watcher`，也不在該管理員帳號註冊排程。完成後回到原使用者的非提權工作階段；選項 `1`，或選項 `2` 且原本已有排程時，再以新版資料夾中的 `node auto_localize_watcher.js --install-windows-task` 更新排程。核對排程擁有者、路徑與實際執行結果，避免改成只有另一個帳號登入時才會執行。
    - 若環境不允許自動觸發 UAC、必須手動操作時，務必明確指引：「請點選螢幕最下方工作列上的黃色資料夾圖示（檔案總管），再進入下載資料夾，**不要在 Antigravity 視窗內點選**」，再對指定 `.bat` 按右鍵選擇「以系統管理員身分執行」。
    - **架構與權限邊界（`C:\Program Files\Antigravity`）**：背景排程刻意維持 `LeastPrivilege`（一般使用者權限）執行，不註冊長期高權限背景服務；若 Antigravity 安裝於受保護的 `Program Files`，須誠實告知使用者「之後官方改版重套時，可能仍須再手動授權一次」，不可為此將背景排程改成高權限。
 2. **macOS 遇權限不足或 `Operation not permitted`**：

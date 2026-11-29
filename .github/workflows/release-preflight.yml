@@ -32,7 +32,7 @@ jobs:
           node-version: '24'
           package-manager-cache: false
       - name: Install test dependencies
-        run: npm ci
+        run: npm ci --ignore-scripts
       - name: Verify source regression
         run: |
           node scripts/compare_dicts.js

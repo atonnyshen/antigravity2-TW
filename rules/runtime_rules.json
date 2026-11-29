@@ -14,7 +14,9 @@
       "added", "approved", "protocol", "variables", "website", "design",
       "applied", "chosen", "failed", "move", "never", "resolve", "self",
       "context usage", "navigation", "suggestions", "recommended", "days",
-      "arguments", "output", "result", "response", "input", "parameters", "drive", "steps", "step"
+      "arguments", "output", "result", "response", "input", "parameters", "drive", "steps", "step",
+      "key", "value", "package", "alert", "bug", "bolt", "diff", "document", "idea", "link",
+      "rocket", "worker", "attached", "respond", "inspect", "deliverable", "feeds"
     ],
     "modelEffortLabels": [
       "Low",
@@ -113,6 +115,78 @@
     }
   },
   "dynamicRules": [
+    {
+      "id": "feed-replies",
+      "pattern": "^([0-9]+) repl(?:y|ies)$",
+      "sc": "{1} 条回复",
+      "tw": "{1} 則回覆"
+    },
+    {
+      "id": "feed-reset-cleared",
+      "pattern": "^Reset \\(([0-9]+) cleared\\)$",
+      "sc": "重置（已清除 {1} 项）",
+      "tw": "重設（已清除 {1} 項）"
+    },
+    {
+      "id": "feed-show-all",
+      "pattern": "^Show all \\(([0-9]+)\\)$",
+      "sc": "显示全部（{1}）",
+      "tw": "顯示全部（{1}）"
+    },
+    {
+      "id": "feed-restore-cleared",
+      "pattern": "^Restore ([0-9]+) cleared$",
+      "sc": "恢复已清除的 {1} 项",
+      "tw": "還原已清除的 {1} 項"
+    },
+    {
+      "id": "permission-action-label",
+      "pattern": "^Permission: ([A-Za-z0-9_.:-]+)$",
+      "sc": "权限：{1}",
+      "tw": "權限：{1}"
+    },
+    {
+      "id": "project-scope-label",
+      "pattern": "^Project: (.+)$",
+      "sc": "项目：{1}",
+      "tw": "專案：{1}"
+    },
+    {
+      "id": "plugin-credential-label",
+      "pattern": "^Plugin: (.+)$",
+      "sc": "插件：{1}",
+      "tw": "外掛程式：{1}"
+    },
+    {
+      "id": "attachment-uploading",
+      "pattern": "^Uploading (.+)$",
+      "sc": "正在上传 {1}",
+      "tw": "正在上傳 {1}"
+    },
+    {
+      "id": "tool-truncated-characters",
+      "pattern": "^\\.\\.\\. ([0-9,]+) more characters, truncated for display\\.$",
+      "sc": "……另有 {1} 个字符，因显示长度限制而省略。",
+      "tw": "……另有 {1} 個字元，因顯示長度限制而省略。"
+    },
+    {
+      "id": "tool-truncated-bytes",
+      "pattern": "^\\.\\.\\. ([0-9,]+) more bytes, truncated for display\\.$",
+      "sc": "……另有 {1} 个字节，因显示长度限制而省略。",
+      "tw": "……另有 {1} 個位元組，因顯示長度限制而省略。"
+    },
+    {
+      "id": "tool-truncated-items",
+      "pattern": "^\\.\\.\\. ([0-9,]+) more items, truncated for display\\.$",
+      "sc": "……另有 {1} 项，因显示长度限制而省略。",
+      "tw": "……另有 {1} 項，因顯示長度限制而省略。"
+    },
+    {
+      "id": "tool-step-progress",
+      "pattern": "^([0-9]+)/([0-9]+) steps?$",
+      "sc": "已完成 {1}/{2} 步",
+      "tw": "已完成 {1}/{2} 步"
+    },
     {
       "id": "tool-exited-with-code",
       "pattern": "^Exited with code (-?[0-9]+)$",
@@ -923,6 +997,42 @@
     }
   ],
   "attrDynamicRules": [
+    {
+      "id": "attr-reply-thread",
+      "pattern": "^Reply in thread to (.+)$",
+      "sc": "在线程中回复 {1}",
+      "tw": "在討論串中回覆 {1}"
+    },
+    {
+      "id": "attr-retry-plugin-config",
+      "pattern": "^Retry loading (.+) configuration$",
+      "sc": "重试加载 {1} 配置",
+      "tw": "重試載入 {1} 設定"
+    },
+    {
+      "id": "attr-retry-upload",
+      "pattern": "^Retry uploading (.+)$",
+      "sc": "重试上传 {1}",
+      "tw": "重試上傳 {1}"
+    },
+    {
+      "id": "attr-upload-failed",
+      "pattern": "^Upload failed for (.+)$",
+      "sc": "上传 {1} 失败",
+      "tw": "上傳 {1} 失敗"
+    },
+    {
+      "id": "attr-view-fullscreen",
+      "pattern": "^View (.+) full screen$",
+      "sc": "全屏查看 {1}",
+      "tw": "以全螢幕檢視 {1}"
+    },
+    {
+      "id": "attr-preview-attachment",
+      "pattern": "^Preview (.+)$",
+      "sc": "预览 {1}",
+      "tw": "預覽 {1}"
+    },
     {
       "id": "attr-applied",
       "pattern": "^Applied\\s+(.+)$",
