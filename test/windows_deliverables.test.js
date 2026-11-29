@@ -157,12 +157,17 @@ test('watcher Windows Task Scheduler XML installer/uninstaller handles spaces, C
 
     const disableFlag = path.join(root, '.disable_autowatcher');
     fs.writeFileSync(disableFlag, 'disabled\n');
+    fs.mkdirSync(path.join(root, 'scripts'));
+    fs.copyFileSync(path.join(repo, 'scripts', 'run_windows_watcher_hidden.js'), path.join(root, 'scripts', 'run_windows_watcher_hidden.js'));
 
     const calls = [];
     let writtenXmlBuf = null;
     let writtenXmlPath = null;
-    const fakeExec = (bin, args) => {
-        calls.push({ bin, args });
+    const fakeExec = (bin, args, options) => {
+        calls.push({ bin, args, options });
+        if (path.win32.basename(bin) === 'wscript.exe') {
+            throw Object.assign(new Error('probe sentinel'), { status: 37 });
+        }
         return '';
     };
 
@@ -173,6 +178,7 @@ test('watcher Windows Task Scheduler XML installer/uninstaller handles spaces, C
         scriptPath,
         baseDir: root,
         runLevel: 'HighestAvailable',
+        env: { SystemRoot: 'C:\\Windows' },
         onXmlWritten: (xmlPath, buf) => {
             writtenXmlPath = xmlPath;
             writtenXmlBuf = buf;
@@ -189,17 +195,92 @@ test('watcher Windows Task Scheduler XML installer/uninstaller handles spaces, C
     assert.doesNotMatch(decodedXml, /<LogonTrigger>/, 'Standard Windows users must not hit Access Denied from LogonTrigger');
     assert.match(decodedXml, /<LogonType>InteractiveToken<\/LogonType>/);
     assert.match(decodedXml, /<RunLevel>LeastPrivilege<\/RunLevel>/, 'Persistent tasks must not run elevated code from a writable checkout');
-    assert.match(decodedXml, /<Command>C:\\Program Files\\nodejs\\node\.exe<\/Command>/);
-    assert.match(decodedXml, /<Arguments>&quot;C:\\Users\\測試 &amp; 使用者\\Desktop\\antigravity2-TW\\auto_localize_watcher\.js&quot;<\/Arguments>/);
+    assert.match(decodedXml, /<Command>C:\\Windows\\System32\\wscript\.exe<\/Command>/i);
+    assert.match(decodedXml, /<Arguments>\/\/B \/\/Nologo &quot;C:\\Users\\測試 &amp; 使用者\\Desktop\\antigravity2-TW\\scripts\\run_windows_watcher_hidden\.js&quot; &quot;C:\\Program Files\\nodejs\\node\.exe&quot;<\/Arguments>/);
+    assert.match(decodedXml, /<WorkingDirectory>C:\\Users\\測試 &amp; 使用者\\Desktop\\antigravity2-TW<\/WorkingDirectory>/);
 
-    assert.equal(calls.length, 2);
-    assert.equal(calls[0].bin, 'schtasks.exe');
-    assert.equal(calls[0].args[0], '/create');
-    assert.equal(calls[0].args[1], '/tn');
-    assert.equal(calls[0].args[2], 'AntigravityAutoLocalize');
-    assert.equal(calls[0].args[3], '/xml');
-    assert.equal(calls[0].args[5], '/f');
-    assert.deepEqual(calls[1].args, ['/run', '/tn', 'AntigravityAutoLocalize']);
+    const directXml = watcher.buildWindowsTaskXml({ nodePath, scriptPath, hidden: false, runLevel: 'HighestAvailable', env: { SystemRoot: 'C:\\Windows' } });
+    assert.match(directXml, /<Command>C:\\Windows\\System32\\wscript\.exe<\/Command>/i);
+    assert.match(directXml, /<RunLevel>LeastPrivilege<\/RunLevel>/);
+    assert.throws(() => watcher.buildWindowsTaskXml({ nodePath, scriptPath: scriptPath.replace('Desktop', '%TEMP%') }), /%/);
+    assert.throws(() => watcher.buildWindowsTaskXml({ nodePath: 'node.exe', scriptPath }), /絕對路徑/);
+
+    const hiddenWrapper = fs.readFileSync(path.join(repo, 'scripts', 'run_windows_watcher_hidden.js'), 'utf8');
+    assert.match(hiddenWrapper, /WScript\.Shell/);
+    assert.match(hiddenWrapper, /shell\.Run\(.*?,\s*0,\s*true\)/);
+    assert.match(hiddenWrapper, /auto_localize_watcher\.js/);
+    assert.doesNotMatch(hiddenWrapper, /powershell|cmd\.exe|Invoke-WebRequest|irm\s|iex\b/i);
+
+    const runCalls = [];
+    const quitCodes = [];
+    const execHiddenWrapper = (argv, existingFiles, childResult = 0, launchError = false) => {
+        const ctx = {
+            ActiveXObject: function(progId) {
+                if (progId === 'Scripting.FileSystemObject') {
+                    return {
+                        GetParentFolderName: p => path.win32.dirname(p),
+                        BuildPath: (a, b) => path.win32.join(a, b),
+                        GetFileName: p => path.win32.basename(p),
+                        FileExists: p => existingFiles.has(p)
+                    };
+                }
+                if (progId === 'WScript.Shell') {
+                    return {
+                        Run: (cmd, style, wait) => {
+                            runCalls.push({ cmd, style, wait });
+                            if (launchError) throw new Error('blocked');
+                            return childResult;
+                        }
+                    };
+                }
+                throw new Error('Unexpected ActiveXObject: ' + progId);
+            },
+            WScript: {
+                ScriptFullName: path.win32.join(path.win32.dirname(scriptPath), 'scripts', 'run_windows_watcher_hidden.js'),
+                Arguments: Object.assign({ length: argv.length, Item: i => argv[i] }),
+                Quit: code => {
+                    quitCodes.push(code);
+                    throw new Error('WScriptQuit:' + code);
+                }
+            }
+        };
+        try { vm.runInNewContext(hiddenWrapper, ctx); } catch (e) {
+            if (!String(e.message).startsWith('WScriptQuit:')) throw e;
+        }
+    };
+    const files = new Set([nodePath, scriptPath]);
+    execHiddenWrapper([nodePath], files);
+    assert.deepEqual(runCalls, [{ cmd: `"${nodePath}" "${scriptPath}"`, style: 0, wait: true }]);
+    assert.deepEqual(quitCodes, [0]);
+
+    execHiddenWrapper(['C:\\Windows\\System32\\cmd.exe'], files);
+    execHiddenWrapper([nodePath, 'C:\\other\\auto_localize_watcher.js'], files);
+    execHiddenWrapper(['C:\\%TEMP%\\node.exe'], files);
+    execHiddenWrapper(['"' + nodePath + '"'], files);
+    execHiddenWrapper(['node.exe'], files);
+    execHiddenWrapper([nodePath], new Set([nodePath]));
+    assert.equal(runCalls.length, 1, 'Invalid or missing paths must not launch anything');
+    assert.deepEqual(quitCodes, [0, 2, 2, 2, 2, 2, 2]);
+    execHiddenWrapper([nodePath], files, 23);
+    execHiddenWrapper([nodePath], files, '0');
+    execHiddenWrapper([nodePath], files, 0, true);
+    execHiddenWrapper([nodePath, '--probe'], files);
+    execHiddenWrapper([nodePath, '--probe'], files, 1);
+    assert.deepEqual(quitCodes.slice(-5), [23, 4, 3, 37, 5]);
+    assert.equal(runCalls[runCalls.length - 2].cmd, `"${nodePath}" --version`);
+
+    assert.equal(calls.length, 3);
+    assert.equal(path.win32.basename(calls[0].bin), 'wscript.exe');
+    assert.equal(calls[0].args.at(-1), '--probe');
+    assert.equal(calls[0].options.timeout, 15000);
+    assert.equal(calls[0].options.windowsHide, true);
+    assert.equal(calls[1].bin, 'C:\\Windows\\System32\\schtasks.exe');
+    assert.equal(calls[1].args[0], '/create');
+    assert.equal(calls[1].args[1], '/tn');
+    assert.equal(calls[1].args[2], 'AntigravityAutoLocalize');
+    assert.equal(calls[1].args[3], '/xml');
+    assert.equal(calls[1].args[5], '/f');
+    assert.deepEqual(calls[2].args, ['/run', '/tn', 'AntigravityAutoLocalize']);
 
     // Uninstall when task exists
     const uninstallCalls = [];
@@ -226,6 +307,68 @@ test('watcher Windows Task Scheduler XML installer/uninstaller handles spaces, C
     });
     assert.equal(resMissing.existed, false);
     assert.equal(resMissing.deleted, false);
+});
+
+test('Windows watcher installer fails closed before registration and preserves disabled state', t => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-win-preflight-'));
+    t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+    const flag = path.join(root, '.disable_autowatcher');
+    fs.writeFileSync(flag, 'disabled\n');
+    const calls = [];
+    const options = {
+        baseDir: root,
+        nodePath: 'C:\\Program Files\\nodejs\\node.exe',
+        scriptPath: 'C:\\repo\\auto_localize_watcher.js',
+        execFileSyncFn: (bin, args) => { calls.push(args); }
+    };
+    assert.throws(() => watcher.installWindowsTask(options), /找不到 Windows 背景守護啟動器/);
+    assert.equal(calls.length, 0);
+    fs.mkdirSync(path.join(root, 'scripts'));
+    fs.writeFileSync(path.join(root, 'scripts', 'run_windows_watcher_hidden.js'), 'fixture');
+    assert.throws(() => watcher.installWindowsTask(options), /啟動檢查失敗/);
+    assert.equal(calls.length, 1);
+    for (const err of [{ status: 1 }, { code: 'ETIMEDOUT' }, { code: 'ENOENT' }]) {
+        assert.throws(() => watcher.installWindowsTask({
+            ...options, execFileSyncFn: (bin, args) => {
+                calls.push(args);
+                throw Object.assign(new Error('probe failure'), err);
+            }
+        }), /啟動檢查失敗/);
+    }
+    assert.equal(calls.length, 4);
+    assert.ok(calls.every(args => args.at(-1) === '--probe'));
+    assert.equal(fs.readFileSync(flag, 'utf8'), 'disabled\n');
+    assert.throws(() => watcher.installWindowsTask({
+        ...options, execFileSyncFn: (bin, args) => {
+            if (args.at(-1) === '--probe') throw Object.assign(new Error('probe sentinel'), { status: 37 });
+            throw new Error('Access is denied');
+        }
+    }), /Access is denied/);
+    assert.equal(fs.readFileSync(flag, 'utf8'), 'disabled\n');
+});
+
+test('Windows native WSH launcher starts local Node and propagates exit code in isolated fixture', { skip: process.platform !== 'win32' }, t => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ag WSH 測試 & (node)-'));
+    t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+    const scripts = path.join(root, 'scripts');
+    fs.mkdirSync(scripts);
+    const launcher = path.join(scripts, 'run_windows_watcher_hidden.js');
+    fs.copyFileSync(path.join(repo, 'scripts', 'run_windows_watcher_hidden.js'), launcher);
+    const evidence = path.join(root, 'ran.txt');
+    fs.writeFileSync(path.join(root, 'auto_localize_watcher.js'),
+        "require('fs').writeFileSync(require('path').join(__dirname, 'ran.txt'), 'ok'); process.exit(23);");
+    const wscript = path.win32.join(process.env.SystemRoot || process.env.WINDIR || 'C:\\Windows', 'System32', 'wscript.exe');
+    const run = (...extra) => spawnSync(wscript, ['//B', '//Nologo', launcher, process.execPath, ...extra], {
+        cwd: root, stdio: 'ignore', timeout: 15000, windowsHide: true
+    });
+    const probe = run('--probe');
+    assert.ifError(probe.error);
+    assert.equal(probe.status, 37);
+    assert.equal(fs.existsSync(evidence), false);
+    const result = run();
+    assert.ifError(result.error);
+    assert.equal(result.status, 23);
+    assert.equal(fs.readFileSync(evidence, 'utf8'), 'ok');
 });
 
 test('stress: CLI interactive brand modes, CJK+space paths, restore, and missing backup guard', async t => {

@@ -491,7 +491,8 @@ function extractZipArchive(zipPath, extractDir) {
     verifyZipEntries(zipPath);
     fs.mkdirSync(extractDir, { recursive: true });
     if (process.platform === 'win32') {
-        execFileSync('tar.exe', ['-xf', zipPath, '-C', extractDir], { stdio: 'pipe', timeout: 60000 });
+        const tar = path.win32.join(process.env.SystemRoot || process.env.WINDIR || 'C:\\Windows', 'System32', 'tar.exe');
+        execFileSync(tar, ['-xf', zipPath, '-C', extractDir], { stdio: 'pipe', timeout: 60000, windowsHide: true });
     } else if (process.platform === 'darwin') {
         try {
             execFileSync('/usr/bin/ditto', ['-xk', zipPath, extractDir], { stdio: 'pipe', timeout: 60000 });

@@ -40,7 +40,7 @@ function stripQuarantineRecursive(target, as = {}, exec = execFileSync) {
 
 function log(message) {
     const line = '[' + new Date().toISOString() + '] ' + message;
-    console.log(line);
+    try { console.log(line); } catch {} // A background Windows process may have no console.
     const isService = Boolean(process.env.XPC_SERVICE_NAME);
     const logPaths = [];
     if (IS_MAC && ROOT) {
@@ -363,10 +363,11 @@ function getWindowsUninstallCandidates(execSyncFn = execFileSync) {
     ];
     for (const root of registryRoots) {
         try {
-            const output = execSyncFn('reg.exe', ['query', root, '/s', '/f', 'Antigravity', '/d'], {
+            const output = execSyncFn(windowsSystemExe('reg.exe'), ['query', root, '/s', '/f', 'Antigravity', '/d'], {
                 encoding: 'utf8',
                 stdio: ['ignore', 'pipe', 'ignore'],
-                timeout: 5000
+                timeout: 5000,
+                windowsHide: true
             });
             for (const line of String(output || '').split(/\r?\n/)) {
                 const match = line.match(/^\s*(InstallLocation|DisplayIcon)\s+REG_\w+\s+(.+)$/i);
@@ -653,11 +654,11 @@ function exchangeAsar(candidate, live, previousPath) {
         throw new Error('app.asar 原子置換要求同一個檔案系統。');
     }
     if (process.platform === 'win32') {
-        execFileSync('powershell.exe', [
+        execFileSync(windowsSystemExe('WindowsPowerShell\\v1.0\\powershell.exe'), [
             '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
             '-File', path.join(DIR, 'scripts', 'atomic_asar_replace.ps1'),
             '-Replacement', candidate, '-Live', live, '-Previous', previousPath
-        ], { stdio: 'pipe', timeout: 30000 });
+        ], { stdio: 'pipe', timeout: 30000, windowsHide: true });
         if (!fs.existsSync(previousPath)) throw new Error('ReplaceFileW 未保留原本的 app.asar。');
         return previousPath;
     }
@@ -849,12 +850,28 @@ function resumePendingAsarRecovery(appInfo, stateDir, exchange = exchangeAsar) {
 }
 
 function buildArchive(stageDir) {
-    execFileSync(process.execPath, [
+    runWatcherNode([
         path.join(DIR, 'localization_engine.js'), '--tw', '--brand-title', 'english',
         '--install-dir', stageDir, '--no-kill', '--staging'
-    ], { cwd: DIR, stdio: 'inherit', timeout: 180000 });
+    ], { cwd: DIR, timeout: 180000 });
 }
 
+function runWatcherNode(args, options) {
+    const windows = process.platform === 'win32';
+    try {
+        return execFileSync(process.execPath, args, {
+            ...options, windowsHide: true,
+            stdio: windows ? ['ignore', 'pipe', 'pipe'] : 'inherit',
+            maxBuffer: 8 * 1024 * 1024
+        });
+    } catch (err) {
+        if (windows) {
+            const detail = [err.stdout, err.stderr].filter(Boolean).map(String).join('\n').trim();
+            if (detail) log('子程序執行失敗：' + detail.slice(-4096));
+        }
+        throw err;
+    }
+}
 // 以某個帳號身分執行子程序時的 uid 與該帳號的主要群組。不沿用檔案的群組：/Applications 裡的項目繼承 admin 群組，
 // 擁有者不一定屬於 admin。查不到帳號時回傳 null
 function accountCredentials(uid) {
@@ -1136,8 +1153,47 @@ function checkAndLocalizeApp(appInfo, {
     }
 }
 
-function buildWindowsTaskCommand(nodePath, scriptPath) {
-    return `"${nodePath}" "${scriptPath}"`;
+function isWindowsPath(target) {
+    return /^[a-zA-Z]:[\\/]/.test(target) || target.startsWith('\\\\') || target.includes('\\');
+}
+
+function windowsSystemExe(name, env = process.env) {
+    const sysRoot = (env && (env.SystemRoot || env.WINDIR)) || 'C:\\Windows';
+    return path.win32.join(sysRoot, 'System32', name);
+}
+
+function resolveWindowsHiddenLauncherPath(scriptPath) {
+    const dirFn = isWindowsPath(scriptPath) ? path.win32 : path;
+    return dirFn.join(dirFn.dirname(scriptPath), 'scripts', 'run_windows_watcher_hidden.js');
+}
+
+function assertWindowsTaskPath(value) {
+    // Task Scheduler and WshShell.Run can expand environment variables.
+    // Do not silently reinterpret a literal path containing percent signs.
+    if (typeof value !== 'string' || !/^[a-zA-Z]:\\/.test(value) ||
+        /[<>:"|?*%\x00-\x1f]/.test(value.slice(2))) {
+        throw new Error('Windows 背景守護僅支援本機磁碟的絕對路徑，且路徑不得包含 % 或不合法字元：' + value);
+    }
+}
+
+function buildWindowsTaskExec(nodePath, scriptPath, options = {}) {
+    const launcherPath = resolveWindowsHiddenLauncherPath(scriptPath);
+    const wscriptPath = options.wscriptPath || windowsSystemExe('wscript.exe', options.env);
+    for (const value of [nodePath, scriptPath, launcherPath, wscriptPath]) assertWindowsTaskPath(value);
+    if (path.win32.basename(nodePath).toLowerCase() !== 'node.exe' ||
+        path.win32.basename(scriptPath).toLowerCase() !== 'auto_localize_watcher.js') {
+        throw new Error('Windows 背景守護需要 node.exe 與專案內的 auto_localize_watcher.js。');
+    }
+    return {
+        command: wscriptPath,
+        arguments: `//B //Nologo "${launcherPath}" "${nodePath}"`,
+        launcherPath
+    };
+}
+
+function buildWindowsTaskCommand(nodePath, scriptPath, options = {}) {
+    const execSpec = buildWindowsTaskExec(nodePath, scriptPath, options);
+    return `"${execSpec.command}" ${execSpec.arguments}`;
 }
 
 function escapeXml(str) {
@@ -1152,18 +1208,21 @@ function escapeXml(str) {
 function isWindowsAdmin(execSyncFn = execFileSync) {
     if (process.platform !== 'win32') return false;
     try {
-        execSyncFn('net.exe', ['session'], { stdio: 'ignore', timeout: 3000 });
+        execSyncFn(windowsSystemExe('net.exe'), ['session'], { stdio: 'ignore', timeout: 3000, windowsHide: true });
         return true;
     } catch {
         return false;
     }
 }
 
-function buildWindowsTaskXml({ nodePath, scriptPath, workingDir, runLevel = 'LeastPrivilege' }) {
-    const command = escapeXml(nodePath);
-    const args = escapeXml(`"${scriptPath}"`);
-    const cwd = escapeXml(workingDir || path.dirname(scriptPath));
-    const safeRunLevel = runLevel === 'HighestAvailable' ? 'HighestAvailable' : 'LeastPrivilege';
+function buildWindowsTaskXml({ nodePath, scriptPath, workingDir, wscriptPath, env }) {
+    const dirFn = isWindowsPath(scriptPath) ? path.win32 : path;
+    const execSpec = buildWindowsTaskExec(nodePath, scriptPath, { wscriptPath, env });
+    const command = escapeXml(execSpec.command);
+    const args = escapeXml(execSpec.arguments);
+    const cwdPath = workingDir || dirFn.dirname(scriptPath);
+    assertWindowsTaskPath(cwdPath);
+    const cwd = escapeXml(cwdPath);
     return [
         '<?xml version="1.0" encoding="UTF-16"?>',
         '<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">',
@@ -1183,7 +1242,7 @@ function buildWindowsTaskXml({ nodePath, scriptPath, workingDir, runLevel = 'Lea
         '  <Principals>',
         '    <Principal id="Author">',
         '      <LogonType>InteractiveToken</LogonType>',
-        `      <RunLevel>${safeRunLevel}</RunLevel>`,
+        '      <RunLevel>LeastPrivilege</RunLevel>',
         '    </Principal>',
         '  </Principals>',
         '  <Settings>',
@@ -1220,23 +1279,36 @@ function installWindowsTask(options = {}) {
     const scriptPath = options.scriptPath || path.join(DIR, 'auto_localize_watcher.js');
     const taskName = options.taskName || 'AntigravityAutoLocalize';
     const baseDir = options.baseDir || DIR;
-    const workingDir = options.workingDir || path.dirname(scriptPath);
-    // An elevated task may execute from a user-writable project directory.
-    // Always register the background process at ordinary user privilege.
-    const runLevel = 'LeastPrivilege';
+    const dirFn = isWindowsPath(scriptPath) ? path.win32 : path;
+    const workingDir = options.workingDir || dirFn.dirname(scriptPath);
+    const localHiddenLauncher = path.join(baseDir, 'scripts', 'run_windows_watcher_hidden.js');
     const disableFlag = path.join(baseDir, '.disable_autowatcher');
 
+    const execOpts = {
+        wscriptPath: options.wscriptPath,
+        env: options.env
+    };
+    if (!fs.existsSync(localHiddenLauncher)) {
+        throw new Error('找不到 Windows 背景守護啟動器，請重新下載並完整解壓縮 GitHub Source code (zip)。未變更既有排程。');
+    }
+    const execSpec = buildWindowsTaskExec(nodePath, scriptPath, execOpts);
+    const taskRun = buildWindowsTaskCommand(nodePath, scriptPath, execOpts);
+    const xmlText = buildWindowsTaskXml({ nodePath, scriptPath, workingDir, ...execOpts });
+    // Probe the real WSH/Node launch chain before replacing an existing task.
+    // A zero status is not sufficient: the host must reach our probe sentinel.
+    let probeStatus = '未取得預期結果';
     try {
-        if (fs.existsSync(disableFlag)) fs.unlinkSync(disableFlag);
-    } catch {}
-    // Remove the obsolete three-mode policy after a one-time manual upgrade.
-    // Installing the watcher itself is now the sole consent decision.
-    try {
-        fs.rmSync(path.join(baseDir, '.watcher-state', 'update_policy.json'), { force: true });
-    } catch {}
-
-    const taskRun = buildWindowsTaskCommand(nodePath, scriptPath);
-    const xmlText = buildWindowsTaskXml({ nodePath, scriptPath, workingDir, runLevel });
+        execSyncFn(execSpec.command, ['//B', '//Nologo', execSpec.launcherPath, nodePath, '--probe'], {
+            cwd: workingDir, stdio: 'ignore', timeout: 15000, windowsHide: true
+        });
+    } catch (err) {
+        probeStatus = err && !err.code && err.status === 37 ? 37 :
+            String(err && (err.code || err.status || err.message) || '未知錯誤');
+    }
+    if (probeStatus !== 37) {
+        throw new Error('Windows 背景守護啟動檢查失敗（' + probeStatus +
+            '）。請確認 Node.js 與 Windows Script Host 可正常執行，並查閱防毒或組織安全政策。未變更既有排程；不會退回黑窗模式。');
+    }
     const xmlPath = path.join(os.tmpdir(), `ag_tw_task_${process.pid}_${Date.now()}.xml`);
 
     console.log('=======================================================');
@@ -1248,24 +1320,30 @@ function installWindowsTask(options = {}) {
         if (typeof options.onXmlWritten === 'function') {
             options.onXmlWritten(xmlPath, fs.readFileSync(xmlPath));
         }
-        execSyncFn('schtasks.exe', ['/create', '/tn', taskName, '/xml', xmlPath, '/f'], {
+        execSyncFn(windowsSystemExe('schtasks.exe', options.env), ['/create', '/tn', taskName, '/xml', xmlPath, '/f'], {
             encoding: 'utf8',
-            stdio: 'inherit'
+            stdio: 'inherit',
+            windowsHide: true
         });
     } finally {
         try { if (fs.existsSync(xmlPath)) fs.unlinkSync(xmlPath); } catch {}
     }
+    // Do not re-enable a disabled checkout if the preflight or registration failed.
+    try { fs.unlinkSync(disableFlag); } catch (err) { if (err.code !== 'ENOENT') throw err; }
+    try {
+        fs.rmSync(path.join(baseDir, '.watcher-state', 'update_policy.json'), { force: true });
+    } catch {}
     console.log('[2/2] 正在立即執行一次繁體中文化檢查...');
     let firstRunWarning = null;
     try {
-        execSyncFn('schtasks.exe', ['/run', '/tn', taskName], { encoding: 'utf8', stdio: 'ignore' });
+        execSyncFn(windowsSystemExe('schtasks.exe', options.env), ['/run', '/tn', taskName], { encoding: 'utf8', stdio: 'ignore', windowsHide: true });
     } catch (err) {
         firstRunWarning = err.message;
     }
     if (firstRunWarning) {
-        console.log(`[提示] 排程已註冊完成；立即觸發回報（${firstRunWarning}），將在 5 分鐘內自動巡檢套用。`);
+        console.log(`[提示] 排程已註冊，但立即觸發失敗（${firstRunWarning}）。請查核工作排程器的執行結果。`);
     }
-    console.log('\n[完成] Windows 背景自動更新守護已啟動！');
+    console.log('\n[完成] Windows 背景自動更新守護已註冊；實際執行結果請查閱工作排程器與日誌。');
     console.log(`工作名稱：${taskName}`);
     console.log(`執行紀錄：${path.join(baseDir, 'autolocalize.log')}`);
     return { taskName, taskRun, xmlText };
@@ -1283,7 +1361,7 @@ function uninstallWindowsTask(options = {}) {
     let existed = false;
     let deleted = false;
     try {
-        execSyncFn('schtasks.exe', ['/query', '/tn', taskName], { stdio: 'ignore' });
+        execSyncFn(windowsSystemExe('schtasks.exe', options.env), ['/query', '/tn', taskName], { stdio: 'ignore', windowsHide: true });
         existed = true;
     } catch {
         existed = false;
@@ -1291,9 +1369,10 @@ function uninstallWindowsTask(options = {}) {
 
     if (existed) {
         console.log(`[1/1] 正在移除工作排程 ${taskName}...`);
-        execSyncFn('schtasks.exe', ['/delete', '/tn', taskName, '/f'], {
+        execSyncFn(windowsSystemExe('schtasks.exe', options.env), ['/delete', '/tn', taskName, '/f'], {
             encoding: 'utf8',
-            stdio: 'inherit'
+            stdio: 'inherit',
+            windowsHide: true
         });
         deleted = true;
         console.log('[完成] Windows 背景自動守護已卸載！');
@@ -1312,9 +1391,8 @@ async function refreshTranslationsAndReapply({
     updater = autoUpdater,
     currentVersion = getLocalPackageVersion(targetDir),
     execReapplyFn = (dir) => {
-        execFileSync(process.execPath, [path.join(dir, 'auto_localize_watcher.js')], {
+        runWatcherNode([path.join(dir, 'auto_localize_watcher.js')], {
             cwd: dir,
-            stdio: 'inherit',
             timeout: 180000,
             env: { ...process.env, AG_TW_SKIP_TRANSLATION_CHECK: '1' }
         });
@@ -1455,7 +1533,7 @@ async function main() {
             installWindowsTask();
         } catch (err) {
             console.error('[錯誤] 註冊 Windows 背景排程失敗：' + (err.message || err));
-            console.error('[提示] 若 Antigravity 安裝在 Program Files 等受保護路徑，請以「系統管理員身分」執行批次檔。');
+            console.error('[提示] 背景守護使用目前帳號的最低權限；請勿為了啟動守護而提高權限或停用安全政策。');
             process.exitCode = 1;
         }
         return;

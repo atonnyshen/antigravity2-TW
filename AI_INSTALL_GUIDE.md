@@ -66,6 +66,7 @@
     ```powershell
     node auto_localize_watcher.js --install-windows-task
     ```
+    以使用者自己的帳號執行，不為背景排程要求 UAC。若啟動器缺失、WSH 啟動檢查失敗或安全政策阻擋，請回報守護未完成更新，保留既有安全設定；可改用手動中文化。確認排程的實際執行結果及日誌後，才回報背景守護運作正常。
 
 ### 選項 `2`：只安裝這一次繁體中文
 ```bash
@@ -97,7 +98,8 @@ node localization_engine.js --tw --no-kill --sync-watcher --brand-title english
 
 **關鍵 UX 防呆**：切勿在未說明的情況下要使用者「去資料夾按右鍵以系統管理員身分執行」——新手常直接在 Antigravity IDE 側邊欄的檔案樹按右鍵，選單裡只有「Copy」而找不到管理員選項，導致卡關。
 
-1. **Windows 遇權限不足或 `Access is denied`（首選：AI 直接呼叫 UAC 提權視窗，不讓使用者自行找檔案）**：
+1. **Windows 寫入受保護的應用程式檔案時權限不足（`Access is denied` 等）**：
+   - 若失敗的是背景排程註冊或 WSH 啟動檢查，先核對目前帳號、既有排程擁有者與安全政策；不得自動提高排程權限或停用安全政策。
    - 先用白話告知使用者：「這一步需要 Windows 管理員授權才能完成寫入，等一下畫面會跳出系統『你要允許此 App 變更你的裝置嗎？』確認視窗，請點選『**是**』即可。」
    - 取得同意後，由 AI 透過 PowerShell 呼叫 `Start-Process` 搭配 `-Verb RunAs -Wait` 執行對應指令或 `.bat`，直接把 Windows 原生 UAC 視窗帶到最前，使用者只需點「是」即可接續完成。
    - 若環境不允許自動觸發 UAC、必須手動操作時，務必明確指引：「請點選螢幕最下方工作列的**黃色資料夾圖示（檔案總管）**進入下載資料夾，**不要在 Antigravity 視窗內點選**」，再對指定 `.bat` 按右鍵選擇「以系統管理員身分執行」。

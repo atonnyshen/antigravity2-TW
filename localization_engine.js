@@ -377,7 +377,7 @@ let wasAppRunning = false;
 function checkIfAppIsRunning() {
     try {
         if (process.platform === 'win32') {
-            const stdout = child_process.execSync('tasklist /fi "imagename eq Antigravity.exe" /nh', { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+            const stdout = child_process.execSync('tasklist /fi "imagename eq Antigravity.exe" /nh', { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true });
             return stdout.toLowerCase().includes('antigravity.exe');
         } else if (process.platform === 'darwin') {
             const stdout = child_process.execSync('pgrep -x Antigravity || pgrep -f "/Antigravity(?: IDE)?\\.app/Contents/"', { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
@@ -403,7 +403,7 @@ function closeAntigravityProcesses() {
     try {
         // 第一阶段：尝试发送温和退出信号 (WM_CLOSE / SIGTERM)，让客户端有机会触发 before-quit 优雅落盘
         if (process.platform === 'win32') {
-            child_process.execSync('taskkill /im Antigravity.exe >nul 2>nul');
+            child_process.execSync('taskkill /im Antigravity.exe >nul 2>nul', { windowsHide: true });
         } else {
             child_process.execSync('osascript -e \'tell application id "com.google.antigravity" to quit\' >/dev/null 2>&1; killall -TERM Antigravity >/dev/null 2>&1; pkill -TERM -x Antigravity >/dev/null 2>&1');
         }
@@ -419,7 +419,7 @@ function closeAntigravityProcesses() {
     // 第二阶段：无论主窗口是否已关闭，都必须彻底清理所有残余的 Electron GPU/渲染/Helper 子进程，彻底释放 app.asar 文件锁
     try {
         if (process.platform === 'win32') {
-            child_process.execSync('taskkill /f /im Antigravity.exe /t >nul 2>nul');
+            child_process.execSync('taskkill /f /im Antigravity.exe /t >nul 2>nul', { windowsHide: true });
         } else {
             child_process.execSync('killall -KILL Antigravity >/dev/null 2>&1; pkill -KILL -f "/Antigravity(?: IDE)?\\.app/Contents/" >/dev/null 2>&1');
         }
@@ -469,7 +469,7 @@ function detectInstallationDir(manualDir) {
         ];
         for (const root of registryRoots) {
             try {
-                const output = child_process.execFileSync('cmd', ['/d', '/u', '/c', `reg query "${root}" /s /f Antigravity /d`], { encoding: 'utf16le', stdio: 'pipe' });
+                const output = child_process.execFileSync('cmd', ['/d', '/u', '/c', `reg query "${root}" /s /f Antigravity /d`], { encoding: 'utf16le', stdio: 'pipe', windowsHide: true });
                 for (const line of output.split(/\r?\n/)) {
                     const match = line.match(/^\s*(InstallLocation|DisplayIcon)\s+REG_\w+\s+(.+)$/i);
                     if (!match) continue;
@@ -778,7 +778,7 @@ function replaceFileWithRetry(srcPath, destPath, allowKill = false) {
             lastErr = err;
             if (err.code === 'EPERM' || err.code === 'EBUSY' || err.code === 'EACCES') {
                 if (allowKill && attempt === 2 && process.platform === 'win32') {
-                    try { child_process.execSync('taskkill /f /im Antigravity.exe /t >nul 2>nul'); } catch (e) {}
+                    try { child_process.execSync('taskkill /f /im Antigravity.exe /t >nul 2>nul', { windowsHide: true }); } catch (e) {}
                 }
                 sleepSync(400);
                 continue;
@@ -1279,7 +1279,8 @@ function syncActiveWindowsWatcher(installDir, resourcesDir, {
     installTaskFn = null
 } = {}) {
     try {
-        execFileSyncFn('schtasks.exe', ['/query', '/tn', 'AntigravityAutoLocalize'], { stdio: 'ignore' });
+        const schtasks = path.win32.join(process.env.SystemRoot || process.env.WINDIR || 'C:\\Windows', 'System32', 'schtasks.exe');
+        execFileSyncFn(schtasks, ['/query', '/tn', 'AntigravityAutoLocalize'], { stdio: 'ignore', windowsHide: true });
     } catch {
         return { synced: false, reason: 'not_registered' };
     }
@@ -1309,7 +1310,7 @@ function syncActiveWindowsWatcher(installDir, resourcesDir, {
         console.log("[任务] 已重新注册 Windows 排程路径至当前目录，避免旧版目录回滚。");
         return { synced: true };
     } catch (runErr) {
-        console.warn("[任务] 无法触发背景守护同步（可能权限不足或排程未启动），下次定时巡检仍会自动生效。");
+        console.warn("[任务] 无法确认 Windows 背景守护已更新：" + runErr.message + "。请核对现有排程路径与执行结果。");
         return { synced: false, error: runErr.message };
     }
 }
@@ -1385,7 +1386,7 @@ function install20(resourcesDir, noKill = false, staging = false, options = {}) 
             const checkFile = path.join(buildDir, path.basename(relPath));
             fs.writeFileSync(checkFile, buf);
             try {
-                child_process.execFileSync(process.execPath, ['--check', checkFile], { stdio: 'pipe' });
+                child_process.execFileSync(process.execPath, ['--check', checkFile], { stdio: 'pipe', windowsHide: true });
             } catch (syntaxErr) {
                 const detail = syntaxErr.stderr ? String(syntaxErr.stderr).trim() : syntaxErr.message;
                 throw new Error(`语法校验失败 (${relPath}): ${detail}`);
