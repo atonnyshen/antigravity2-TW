@@ -26,7 +26,7 @@ async function observedRuntime(t, html) {
     const win = dom.window;
     win.setTimeout = () => 0;
     win.__translationVisits = 0;
-    win.eval(generateJs().replace('function translateNode(node) {', 'function translateNode(node) { window.__translationVisits++;'));
+    win.eval(generateJs().replace('function translateNode(node, ancestorChecked = false) {', 'function translateNode(node, ancestorChecked = false) { window.__translationVisits++;'));
     await new Promise(resolve => setImmediate(resolve));
     return { win, doc: win.document, settle: () => new Promise(resolve => setImmediate(resolve)) };
 }

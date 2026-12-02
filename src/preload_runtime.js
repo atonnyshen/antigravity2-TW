@@ -46,10 +46,13 @@
         .sort((a, b) => b[0].length - a[0].length)
         .map(([k, v]) => [k, v, k.toLowerCase()]);
     const translatedValues = new WeakMap();
+    const translatedAttrValues = new WeakMap();
     const originalTextValues = new WeakMap();
     const originalAttributeValues = new WeakMap();
     const unchangedTextValues = new WeakMap();
     const longMissCache = new WeakMap();
+    const originalParentTexts = new WeakMap();
+    const dfsParentTexts = new WeakMap();
 
     function writeTranslatedText(node, value) {
         if (node.nodeValue !== value) {
@@ -63,7 +66,61 @@
     }
 
     // 轻量级安全隔离：跳过脚本、样式、代码块(pre/code)及文档头元数据
-    const SKIP_TAGS = ['SCRIPT', 'STYLE', 'PRE', 'CODE', 'HEAD', 'LINK', 'META', 'NOSCRIPT'];
+    const SKIP_TAGS = new Set(['SCRIPT', 'STYLE', 'PRE', 'CODE', 'HEAD', 'LINK', 'META', 'NOSCRIPT']);
+    const SHORT_TEXT_SKIP_TAGS = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'SVG', 'MATH']);
+    const TRANSLATABLE_ATTRS = ['placeholder', 'title', 'aria-label', 'aria-description'];
+    const HAS_LATIN_RE = /[A-Za-z]/;
+
+    // 有界短文本讀取：跳過 body/html/大容器/SVG，超過字元或節點預算即回傳 null 早退，避免全樹 textContent 拼接
+    function readBoundedTextRaw(el, maxLen = 500, maxVisited = 48, maxDirectChildren = 16) {
+        if (!el) return '';
+        if (typeof document !== 'undefined' && (el === document.body || el === document.documentElement)) return null;
+        if (el.childElementCount > maxDirectChildren) return null;
+        const rootChildren = el.childNodes;
+        if (!rootChildren) {
+            return typeof el.textContent === 'string' ? (el.textContent.length > maxLen ? null : el.textContent) : '';
+        }
+        if (rootChildren.length === 0) return '';
+        if (rootChildren.length > maxVisited) return null;
+        let acc = '';
+        let visited = 0;
+        const stack = [];
+        for (let i = rootChildren.length - 1; i >= 0; i--) stack.push(rootChildren[i]);
+        while (stack.length > 0) {
+            const cur = stack.pop();
+            if (!cur) continue;
+            if (++visited > maxVisited) return null;
+            const nt = cur.nodeType;
+            if (nt === Node.TEXT_NODE) {
+                const v = cur.nodeValue;
+                if (v) {
+                    acc += v;
+                    if (acc.length > maxLen) return null;
+                }
+            } else if (nt === Node.ELEMENT_NODE) {
+                const t = (cur.tagName || '').toUpperCase();
+                if (SHORT_TEXT_SKIP_TAGS.has(t)) continue;
+                const ch = cur.childNodes;
+                if (ch && ch.length > 0) {
+                    if (ch.length > maxVisited - visited) return null;
+                    for (let i = ch.length - 1; i >= 0; i--) stack.push(ch[i]);
+                }
+            }
+        }
+        return acc;
+    }
+
+    function readBoundedText(el, maxLen = 500, maxVisited = 48, maxDirectChildren = 16) {
+        const res = readBoundedTextRaw(el, maxLen, maxVisited, maxDirectChildren);
+        return res === null ? '' : res;
+    }
+
+    function getParentText(p) {
+        if (!p) return '';
+        if (dfsParentTexts.has(p)) return dfsParentTexts.get(p);
+        if (originalParentTexts.has(p)) return originalParentTexts.get(p);
+        return readBoundedText(p, 500, 32);
+    }
 
     // 代码、富文本输入框及对话内容隔离选择器：排除 Lexical 输入框、用户消息、AI 响应正文、思考内容、代码块、终端、文件路径及模型思考強度選項
     const CODE_ISOLATION_SELECTOR = 'script, style, pre, code, .monaco-editor, .cm-editor, .cm-line, [contenteditable="true"], [contenteditable="plaintext-only"], [contenteditable=""], [data-lexical-editor], .terminal, .xterm, .code-line, .code-block, .line-content, [aria-label="File Viewer"], [aria-label="文件查看器"], [aria-label="檔案檢視器"], [data-file-uri], [data-uri], [class*="diffEditor"], .token, .hljs, [class*="mtk"], .font-mono, [data-quotable-inline="true"], .context-scope-mention, [data-mention-menu] [data-testid="menu-option-label"], [role="listbox"][aria-label="Mentions"] [data-testid="menu-option-label"], [data-testid="model-selector-effort-option"], [data-testid*="model-selector-effort"], [data-testid*="effort-option"], [data-testid="file-title-name"], [data-testid="entity-pill"], [data-project-card="true"], [data-testid="conversation-row-sidebar"] span.truncate, [data-testid="conversation-row-history"] span.truncate, [translate="no"], .notranslate, .md-divider-spacing, .cursor-edit, [data-testid="user-input-step"] [data-quotable="true"], [data-testid="user-input-step"] .whitespace-pre-wrap, [data-testid="planner-response-text"], [data-testid="thinking-collapsible-trigger"] + div, [data-testid="thinking-collapsible-trigger"] ~ div, .msg-body, .sys-text, .node-label, .raw-meta .path, .o2-mauth, .hv-nm, .o2-wchip.bee > span:last-child, .o2-m[data-o2who]:not(.all) > span:last-child';
@@ -114,6 +171,25 @@
                 el = (root && root.host) ? root.host : null;
             }
             return false;
+        } catch (e) {
+            return true;
+        }
+    }
+
+    // DFS 下行已知祖先非隔離時，僅檢查當前元素自身與焦點編輯區，避免重複沿祖先鏈呼叫 closest
+    function isElementSelfIsolated(el, forAttribute) {
+        try {
+            if (!el) return false;
+            const formHint = forAttribute && el.nodeType === Node.ELEMENT_NODE && /^(INPUT|TEXTAREA)$/.test(el.tagName);
+            if (!formHint && el.isContentEditable) return true;
+            const active = typeof document !== 'undefined' ? document.activeElement : null;
+            if (!formHint && active && (active.isContentEditable || active.tagName === 'INPUT' || active.tagName === 'TEXTAREA' || (active.getAttribute && active.getAttribute('data-lexical-editor') === 'true')) && (active === el || (typeof active.contains === 'function' && active.contains(el)))) {
+                return true;
+            }
+            if (typeof el.matches === 'function') {
+                return el.matches(CODE_ISOLATION_SELECTOR);
+            }
+            return isCodeOrEditor(el, forAttribute);
         } catch (e) {
             return true;
         }
@@ -365,7 +441,7 @@
             const root = menu.getRootNode();
             label = (menu.getAttribute('aria-labelledby') || '').trim().split(/\s+/).map(id => {
                 const target = (root.getElementById && root.getElementById(id)) || document.getElementById(id);
-                return target ? (target.getAttribute('aria-label') || target.textContent || '') : '';
+                return target ? (target.getAttribute('aria-label') || readBoundedText(target, 120, 16) || '') : '';
             }).join(' ');
         }
         return /^(Select model|选择模型|選擇模型)/i.test(norm(label || ''));
@@ -412,11 +488,14 @@
             // 拆分節點（如 <span>/</span><span>goal</span> 或 <span>/<span>goal</span></span>）
             let cur = el;
             for (let depth = 0; depth < 3 && cur; depth++) {
-                const txt = norm(cur.textContent || '');
+                const raw = readBoundedTextRaw(cur, 96, 12, 8);
+                if (raw === null) break;
+                const txt = norm(raw);
                 if (/^\/[a-zA-Z][a-zA-Z0-9_.:-]*$/.test(txt)) return true;
                 cur = cur.parentElement;
             }
-            const prevSib = (node.previousSibling && node.previousSibling.textContent) || (el.previousSibling && el.previousSibling.textContent) || '';
+            const readSiblingShort = s => !s ? '' : (s.nodeType === Node.TEXT_NODE ? (s.nodeValue || '') : readBoundedText(s, 32, 8));
+            const prevSib = readSiblingShort(node.previousSibling) || readSiblingShort(el.previousSibling);
             if (prevSib.trim() === '/' && /^[a-zA-Z][a-zA-Z0-9_.:-]*$/.test(valNorm)) return true;
 
             if (typeof el.closest !== 'function') return false;
@@ -429,7 +508,7 @@
             }
             if (!/^\/?[a-zA-Z][a-zA-Z0-9_.:-]{0,48}$/.test(valNorm)) return false;
 
-            const itemText = item ? String(item.textContent || '').trimStart() : '';
+            const itemText = item ? readBoundedText(item, 160, 24).trimStart() : '';
             const itemVal = item ? ((item.getAttribute && (item.getAttribute('data-value') || item.getAttribute('value'))) || '') : '';
             const listLabel = list && list.getAttribute ? (list.getAttribute('aria-label') || '') : '';
             const isConfirmedSlashMenu = Boolean(
@@ -852,6 +931,8 @@
         'side question': ['侧边提问', '側邊提問'],
         automation: ['自动化任务', '自動化任務'],
         'scheduled task': ['定时任务', '排程任務'],
+        task: ['任务', '任務'],
+        tasks: ['任务', '任務'],
         file: ['文件', '檔案'],
         files: ['文件', '檔案'],
         tab: ['标签页', '分頁'],
@@ -892,6 +973,17 @@
             return ENTITY_NOUN_MAP[low][USE_TW ? 1 : 0];
         }
         return lookupDict(k) || k;
+    }
+
+    const REACTION_LABEL_MAP = {
+        'thumbs up': ['赞', '讚'],
+        'thumbs down': ['踩', '倒讚'],
+        'eyes': ['关注', '關注'],
+        'heart': ['爱心', '愛心']
+    };
+    function translateReactionLabel(raw) {
+        const k = norm(raw).toLowerCase();
+        return Object.prototype.hasOwnProperty.call(REACTION_LABEL_MAP, k) ? REACTION_LABEL_MAP[k][USE_TW ? 1 : 0] : raw;
     }
 
     const DYNAMIC_RULES = [
@@ -1114,6 +1206,7 @@
         [/^Review permissions for\s+(.+)$/i, (m, name) => USE_TW ? ("檢視 " + name + " 的權限") : ("查看 " + name + " 的权限")],
         [/^Auth code for\s+(.+)$/i, (m, name) => USE_TW ? (name + " 的授權碼") : (name + " 的授权码")],
         [/^(.+?),\s*(\d+)\s+grants?$/i, (m, name, count) => USE_TW ? (name + "，" + count + " 項授權") : (name + "，" + count + " 项授权")],
+        [/^Set up\s+(.+?)\s+in chat$/i, (m, name) => USE_TW ? ("在對話中設定 " + name) : ("在聊天中配置 " + name)],
         [/^Set up\s+(.+)$/i, (m, name) => USE_TW ? ("設定 " + name) : ("配置 " + name)],
         [/^On top of those defaults,\s*(.+?)\s+requests the access below\.$/i, (m, name) => USE_TW ? ("除上述預設權限外，" + name + " 還請求以下存取權限。") : ("除上述默认权限外，" + name + " 还请求以下访问权限。")],
         [/^(\d+)\s+calls?\s*·\s*([0-9.]+)\s*MB$/i, (m, count, mb) => USE_TW ? (count + " 次通話 · " + mb + " MB") : (count + " 次通话 · " + mb + " MB")],
@@ -1613,7 +1706,30 @@
         [/^Work in (.+)$/i, (m, wt) => /^progress$/i.test(wt.trim()) ? m : ("在 " + wt + " 中工作")],
         [/^(.+?)\.\s+(Show|Hide)\s+plan$/i, (m, title, verb) => title + "。" + (/^Hide/i.test(verb) ? (USE_TW ? "隱藏計畫" : "隐藏计划") : (USE_TW ? "顯示計畫" : "显示计划"))],
         [/^(.+?):\s*([\d,]+)\s+tokens$/i, (m, label, num) => (lookupDict(label) || label) + "：" + num + " Token"],
-        [/^(.+?)\.\s*View site information$/i, (m, summary) => summary + (USE_TW ? "。檢視網站資訊" : "。查看站点信息")]
+        [/^(.+?)\.\s*View site information$/i, (m, summary) => summary + (USE_TW ? "。檢視網站資訊" : "。查看站点信息")],
+        [/^(Thread|Topic)\s+([A-Za-z0-9_-]{4,})$/i, (m, kind, id) => (/^thread$/i.test(kind) ? (USE_TW ? "討論串 " : "讨论串 ") : (USE_TW ? "主題 " : "主题 ")) + id],
+        [/^(.+?)\s+\((\d+)\),\s*click to remove your reaction$/i, (m, r, n) => translateReactionLabel(r) + " (" + n + (USE_TW ? ")，按一下以移除您的回應" : ")，点击移除您的回应")],
+        [/^Remove\s+(.+?)\s+reaction$/i, (m, r) => (USE_TW ? "移除 " : "移除 ") + translateReactionLabel(r) + (USE_TW ? " 回應" : " 回应")],
+        [/^You reacted with\s+(.+)$/i, (m, r) => (USE_TW ? "您已回應 " : "您回应了 ") + translateReactionLabel(r)],
+        [/^(.+?)\s+reacted with\s+(.+)$/i, (m, who, r) => who + (USE_TW ? " 已回應 " : " 回应了 ") + translateReactionLabel(r)],
+        [/^React with\s+(.+)$/i, (m, r) => (USE_TW ? "以 " : "用 ") + translateReactionLabel(r) + (USE_TW ? " 回應" : " 回应")],
+        [/^Preview\s+(.+)$/i, (m, item) => /^unavailable\b/i.test(item.trim()) ? m : ((USE_TW ? "預覽 " : "预览 ") + item)],
+        [/^Adding\.\.\.\s*(.+)$/i, (m, item) => (USE_TW ? "正在新增 " : "正在添加 ") + item],
+        [/^Adding\s+(.+)$/i, (m, item) => (USE_TW ? "正在新增 " : "正在添加 ") + item],
+        [/^Enabling\s+(.+)$/i, (m, item) => (USE_TW ? "正在啟用 " : "正在启用 ") + item],
+        [/^Added\s+(.+?)\s+and installed\s+(.+?)\.?$/i, (m, a, b) => USE_TW ? ("已新增 " + a + " 並安裝 " + b + "。") : ("已添加 " + a + " 并安装 " + b + "。")],
+        [/^Added\s+(.+)$/i, (m, item) => (USE_TW ? "已新增 " : "已添加 ") + item],
+        [/^Details for\s+(.+)$/i, (m, target) => target + (USE_TW ? " 的詳細資訊" : " 的详情")],
+        [/^Env var\s+["“](.+?)["”]\s+is in use by\s+(user-level|project|global)\s+in this scope\.\s*Choose another\s+(key|name)\s+or\s+(replace|update)\s+the existing credential\.?$/i, (m, name, owner, field, act) => {
+            const oLow = owner.toLowerCase();
+            const ownerZh = oLow === 'global' ? (USE_TW ? '全域' : '全局') : (oLow === 'project' ? (USE_TW ? '專案' : '项目') : (USE_TW ? '使用者層級' : '用户级'));
+            const fZh = /^key$/i.test(field) ? (USE_TW ? '鍵名' : '键名') : (USE_TW ? '名稱' : '名称');
+            const aZh = /^replace$/i.test(act) ? (USE_TW ? '取代' : '替换') : '更新';
+            return USE_TW
+                ? ("環境變數「" + name + "」在此範圍內已被" + ownerZh + "使用。請選取其他" + fZh + "或" + aZh + "現有憑證。")
+                : ("环境变量“" + name + "”在此范围内已被" + ownerZh + "使用。请选择其他" + fZh + "或" + aZh + "现有凭据。");
+        }],
+        [/^(.+?)\s+[—–-]\s+(Inserts|Toggles):\s*(.+)$/, (m, desc, kind, code) => desc + " — " + (/^Inserts$/i.test(kind) ? "插入：" : (USE_TW ? "切換：" : "切换：")) + code]
     ];
 
     function isSafeDeclarativeRegex(pattern, flags) {
@@ -1798,20 +1914,45 @@
         return null;
     }
 
-    function translateExactOrDynamic(t) {
-        const usageTrans = translateUsageText(t);
-        if (usageTrans) return usageTrans;
-        const shortcutTrans = translateWithShortcut(t);
-        if (shortcutTrans) return shortcutTrans;
-        if (map.has(t)) return map.get(t);
-        const lower = t.toLowerCase();
-        if (lowerMap.has(lower)) return lowerMap.get(lower);
-        const jsonHit = matchRuleList(JSON_DYNAMIC_RULES, t);
-        if (jsonHit !== null) return jsonHit;
-        for (const [regex, replacer] of DYNAMIC_RULES) {
-            if (regex.test(t)) return t.replace(regex, replacer);
+    const EXACT_DYNAMIC_CACHE = new Map();
+    const MAX_EXACT_DYNAMIC_CACHE = 8000;
+
+    function exactDynamicCacheSet(key, val) {
+        if (EXACT_DYNAMIC_CACHE.has(key)) {
+            EXACT_DYNAMIC_CACHE.delete(key);
+        } else if (EXACT_DYNAMIC_CACHE.size >= MAX_EXACT_DYNAMIC_CACHE) {
+            const oldestKey = EXACT_DYNAMIC_CACHE.keys().next().value;
+            if (oldestKey !== undefined) EXACT_DYNAMIC_CACHE.delete(oldestKey);
         }
-        return null;
+        EXACT_DYNAMIC_CACHE.set(key, val);
+    }
+
+    function translateExactOrDynamic(t) {
+        if (!t || !HAS_LATIN_RE.test(t)) return null;
+        if (EXACT_DYNAMIC_CACHE.has(t)) return EXACT_DYNAMIC_CACHE.get(t);
+        let res = translateUsageText(t);
+        if (!res) res = translateWithShortcut(t);
+        if (!res && map.has(t)) res = map.get(t);
+        if (!res) {
+            const lower = t.toLowerCase();
+            if (lowerMap.has(lower)) res = lowerMap.get(lower);
+        }
+        if (!res) {
+            res = matchRuleList(JSON_DYNAMIC_RULES, t);
+        }
+        if (!res) {
+            for (const [regex, replacer] of DYNAMIC_RULES) {
+                if (regex.test(t)) {
+                    res = t.replace(regex, replacer);
+                    break;
+                }
+            }
+        }
+        const out = res || null;
+        if (out !== null || t.length <= 200) {
+            exactDynamicCacheSet(t, out);
+        }
+        return out;
     }
 
     // 处理受父节点上下文约束的碎片化 DOM 文本
@@ -1819,7 +1960,7 @@
     function translateCounterFragment(node, valNorm) {
         const p = node.parentElement;
         if (!p) return null;
-        const counterText = norm(p.textContent || '');
+        const counterText = norm(getParentText(p));
         if (/^(?:Reset \(|重設（已清除 |重置（已清除 )[0-9,]+(?: cleared\)| 項）| 项）)$/.test(counterText)) {
             if (valNorm === 'Reset (') return USE_TW ? '重設（已清除 ' : '重置（已清除 ';
             if (valNorm === 'cleared)') return USE_TW ? ' 項）' : ' 项）';
@@ -1838,7 +1979,7 @@
     function translateContextualText(node, originalVal, valNorm) {
         const p = node.parentElement;
         if (!p) return null;
-        const pText = p.textContent || '';
+        const pText = getParentText(p);
 
         if (/^(\d+)(s|m|h|d|w|mo|yr)$/i.test(valNorm)) {
             return valNorm.replace(/^(\d+)(s|m|h|d|w|mo|yr)$/i, (match, num, unit) => {
@@ -1987,7 +2128,7 @@
         if (valNorm === 'plugins available.' && (pText.includes('Build with') || pText.includes('目前沒有可用的') || pText.includes('当前没有可用的'))) {
             return USE_TW ? " 外掛程式。" : " 插件。";
         }
-        if (valNorm === 'FAQ' && p.tagName === 'A' && p.parentElement && (p.parentElement.textContent || '').match(/visiting our|造訪我們的|访问我们的/)) {
+        if (valNorm === 'FAQ' && p.tagName === 'A' && p.parentElement && getParentText(p.parentElement).match(/visiting our|造訪我們的|访问我们的|了解更多请访问|請造訪/)) {
             return USE_TW ? "常見問題" : "常见问题";
         }
         if ((valNorm === 'Available for' || valNorm === 'project') && (pText.includes('Available for ') || pText.includes('適用於 ') || pText.includes('适用于 '))) {
@@ -2181,6 +2322,139 @@
         }
         if ((valNorm === 'thread' || valNorm === 'threads') && typeof p.closest === 'function' && p.closest('.hv-sum')) {
             return USE_TW ? ' 個討論串' : ' 条工作线';
+        }
+        // v2.36.0 / v2.37.0 分段 JSX 與作用域限定詞（Feeds、Credentials、搜尋、對話引用、@提及分類與權限來源）
+        if (valNorm === 'Feeds' && (p.closest?.('[data-testid="feeds-button"]') || p.tagName === 'H1' || p.closest?.('[role="tooltip"], [data-testid="settings-search-results"]'))) {
+            return USE_TW ? '動態消息' : '动态';
+        }
+        if (valNorm === 'Credentials' && (p.tagName === 'H1' || p.tagName === 'H2' || p.closest?.('[data-testid="settings-search-results"]'))) {
+            return USE_TW ? '憑證' : '凭据';
+        }
+        const hoverCard = p.closest?.('div')?.parentElement;
+        const inHoverCard = !!hoverCard && typeof document !== 'undefined' && hoverCard !== document.body && hoverCard !== document.documentElement
+            && hoverCard.children.length <= 8
+            && !!hoverCard.querySelector?.(':scope > * [data-testid="conversation-hover-card-kind"], :scope > [data-testid="conversation-hover-card-kind"]');
+        if (valNorm === 'Canceling' && (p.closest?.('[data-testid^="floating-composer-status-"], [data-testid="aux-pane-floating-composer-status"], [data-floating-composer-status="true"], [data-testid^="conversation-row-"], [data-testid^="feeds-"], [data-testid="feed"], [data-testid^="feed-"], [role="status"]') || inHoverCard)) {
+            return '正在取消';
+        }
+        if (valNorm === 'Unread' && (p.closest?.('[data-testid^="floating-composer-status-"], [data-testid="aux-pane-floating-composer-status"], [data-floating-composer-status="true"], [data-testid^="conversation-row-"], [data-testid^="feeds-"], [data-testid="feed"], [data-testid^="feed-"], nav, aside') || inHoverCard)) {
+            return USE_TW ? '未讀' : '未读';
+        }
+        if (valNorm === 'Stalled' && p.closest?.('[data-testid^="conversation-row-"], [data-testid^="sidebar-agent-row-"], nav, aside')) {
+            return USE_TW ? '已停滯' : '已停滞';
+        }
+        if (valNorm === 'Non-admin' && p.closest?.('[data-testid="sidebar-agents-show-item"]')) {
+            return USE_TW ? '非管理員' : '非管理员';
+        }
+        if (valNorm === 'Enabling...' && (p.tagName === 'BUTTON' || p.closest?.('button, [data-testid="mcp-config-confirm"]'))) {
+            return USE_TW ? '正在啟用...' : '正在启用...';
+        }
+        if (valNorm === 'Added' && (p.tagName === 'BUTTON' || p.closest?.('button'))) {
+            return USE_TW ? '已新增' : '已添加';
+        }
+        const attachBadge = p.closest?.('[data-testid^="aux-pane-floating-composer"]');
+        if (valNorm === 'Attached' && attachBadge && /^\d+\s+Attached$/i.test(norm(readBoundedText(attachBadge, 64, 16)))) {
+            return USE_TW ? ' 項已附加' : ' 项已附加';
+        }
+        if (/^(.+?)\s+\(You\)$/i.test(valNorm) && p.closest?.('[data-session-message-id], [data-testid="session-ref-hover-messages"]')) {
+            return valNorm.replace(/\s+\(You\)$/i, '（您）');
+        }
+        if (valNorm === '.' && (pText.includes('Scan the code to open this device in Remote Control') || pText.includes('在远程控制中打开此设备') || pText.includes('在遠端控制中開啟此裝置'))) {
+            return '。';
+        }
+        if (p.closest?.('[data-testid="credential-modal"], [data-testid^="credential-row-"], [data-testid="delete-credential-modal"], [data-testid="credential-location-select"]')) {
+            const credScoped = {
+                'Type': ['类型', '類型'],
+                'Key': ['键', '鍵'],
+                'Value': ['值', '值'],
+                'Replace': ['替换', '取代'],
+                'Env var': ['环境变量', '環境變數'],
+                'Query': ['查询参数', '查詢參數'],
+                'Header': ['请求头', '標頭']
+            };
+            if (Object.prototype.hasOwnProperty.call(credScoped, valNorm)) return credScoped[valNorm][USE_TW ? 1 : 0];
+            if (p.closest?.('[data-testid="delete-credential-modal"]') && valNorm === '?') {
+                return USE_TW ? '嗎？' : '吗？';
+            }
+        }
+        if (p.closest?.('[data-testid^="feeds-"], [data-testid="feed"], [data-testid^="feed-"]') || p.parentElement?.querySelector?.('[data-testid="feed-details-expand"]')) {
+            const feedScoped = {
+                'Deliverable': ['交付物', '交付成果'],
+                'Working...': ['正在运行...', '執行中...'],
+                'Earlier': ['更早', '較早'],
+                'Inspect': ['检查', '檢查'],
+                'Respond': ['回复', '回覆'],
+                'Link': ['链接', '連結']
+            };
+            if (Object.prototype.hasOwnProperty.call(feedScoped, valNorm)) return feedScoped[valNorm][USE_TW ? 1 : 0];
+        }
+        const prevSecH3 = p.tagName === 'P' && p.previousElementSibling && p.previousElementSibling.tagName === 'H3'
+            ? norm(readBoundedText(p.previousElementSibling, 80, 12)) : '';
+        if (prevSecH3 === 'Subagent worker' || prevSecH3 === '子代理工作器' || prevSecH3 === '子代理成員' ||
+            (p.parentElement?.tagName === 'P' && /^(?:Subagent worker|子代理工作器|子代理成員)$/.test(norm(readBoundedText(p.parentElement.previousElementSibling, 80, 12))))) {
+            if (valNorm === 'Worker spawned from') return USE_TW ? '子代理成員衍生自 ' : '工作器派生自 ';
+            if (valNorm === 'Worker') return USE_TW ? '子代理成員' : '工作器';
+            if (valNorm === 'spawned from') return USE_TW ? '衍生自' : '派生自';
+            if (valNorm === '.') return '。';
+        }
+        if (/^(?:Reset|重置|重設)\s*\(\d+\s+(?:cleared|已清除)\)$/i.test(pText.trim())) {
+            if (valNorm === 'Reset (') return USE_TW ? '重設 (' : '重置 (';
+            if (valNorm === 'cleared)') return (originalVal.startsWith(' ') ? ' ' : '') + '已清除)';
+        }
+        if (valNorm === 'Show all (' && /^(?:Show all|显示全部|顯示全部)\s*\(\d+\)$/i.test(pText.trim())) {
+            return USE_TW ? '顯示全部 (' : '显示全部 (';
+        }
+        if (/^(?:Restore|恢复|復原)\s+\d+\s+(?:cleared|条已清除|項已清除)$/i.test(pText.trim()) && valNorm === 'cleared') {
+            return USE_TW ? ' 項已清除' : ' 条已清除';
+        }
+        if (valNorm === 'Hide non-admin (' && p.getAttribute?.('data-testid') === 'agents-hide-non-admin-btn') {
+            return USE_TW ? '隱藏非管理員 (' : '隐藏非管理员 (';
+        }
+        if (p.getAttribute?.('data-testid') === 'agents-show-all-btn') {
+            if (valNorm === 'Show all (') return USE_TW ? '顯示全部 (' : '显示全部 (';
+            if (valNorm === 'hidden)') return USE_TW ? ' 已隱藏)' : ' 已隐藏)';
+        }
+        if (p.getAttribute?.('data-testid') === 'settings-search-empty') {
+            if (/^No settings match\s*[“"]$/i.test(valNorm)) return USE_TW ? '沒有符合「' : '没有匹配“';
+            if (originalVal === '\u201d' || originalVal === '"') return USE_TW ? '」的設定' : '”的设置';
+        }
+        if (p.getAttribute?.('data-testid') === 'agent-remote-session-search-empty') {
+            if (/^No messages matching\s*[“"]$/i.test(valNorm)) return USE_TW ? '找不到符合「' : '没有匹配“';
+            if (originalVal === '\u201d' || originalVal === '"') return USE_TW ? '」的訊息' : '”的消息';
+            if (valNorm === 'in loaded messages.') return USE_TW ? '（僅限已載入訊息）。' : '（仅限已加载消息）。';
+            if (valNorm === '.') return '。';
+        }
+        if (p.closest?.('[data-testid="agent-remote-session-search-older-banner"]')) {
+            if (valNorm === 'loaded') return USE_TW ? ' 則已載入的' : ' 条已加载的';
+            if (valNorm === 'message' || valNorm === 'messages') return USE_TW ? '訊息' : '消息';
+            if (/^loaded\s+messages?\s*[—–-]\s*older history available$/i.test(valNorm)) return USE_TW ? ' 則已載入的訊息 — 有更早的歷史記錄可用' : ' 条已加载的消息 — 有更早的历史记录可用';
+            if (/^messages?\s*[—–-]\s*older history available$/i.test(valNorm)) return USE_TW ? '訊息 — 有更早的歷史記錄可用' : '消息 — 有更早的历史记录可用';
+            if (/^[—–-]\s*older history available$/i.test(valNorm)) return USE_TW ? ' — 有更早的歷史記錄可用' : ' — 有更早的历史记录可用';
+        }
+        if (valNorm === 'Searching' && p.closest?.('[data-testid="agent-remote-session-search-older-banner"]')) {
+            return USE_TW ? '正在搜尋 ' : '正在搜索 ';
+        }
+        if (valNorm === 'Restore' && /^(?:Restore|恢复|復原)\s+\d+\s+(?:cleared|条已清除|項已清除)$/i.test(pText.trim())) {
+            return USE_TW ? '復原 ' : '恢复 ';
+        }
+        if (/^Comments?$/i.test(valNorm) && p.closest?.('[data-testid="aux-pane-floating-composer-comment-badge"]')) {
+            return USE_TW ? ' 則評論' : ' 条评论';
+        }
+        if (/^\d+\s+Comments?$/i.test(valNorm) && p.closest?.('[data-testid="aux-pane-floating-composer-comment-badge"]')) {
+            return valNorm.replace(/^(\d+)\s+Comments?$/i, (_, n) => USE_TW ? (n + ' 則評論') : (n + ' 条评论'));
+        }
+        // v2.37.0 作用域限定：引用訊息後備標題、@提及人員分區與權限設定來源標籤
+        if (valNorm === 'Message' && p.closest?.('[data-testid="session-message-quote-block"]')) {
+            return USE_TW ? '訊息' : '消息';
+        }
+        if (valNorm === 'People' && p.closest?.('[data-testid="chat-mention-section-header"]')) {
+            return USE_TW ? '人員' : '人员';
+        }
+        if (/^(.+?)\s+setting$/i.test(valNorm) && p.closest?.('[data-testid="permissions-default-tag"]')) {
+            return valNorm.replace(/^(.+?)\s+setting$/i, (_, scope) => {
+                const sZh = map.get(norm(scope)) || scope;
+                return sZh + (USE_TW ? '設定' : '设置');
+            });
         }
         return null;
     }
@@ -2481,15 +2755,16 @@
         }
 
         const dialog = el.closest('[role="dialog"], [aria-modal="true"]');
-        if (dialog && !el.closest('button, [role="button"]') &&
-            /Side Pane UI Available|Host Endpoint|側邊面板介面可用|主機端點|侧边面板界面可用|主机端点/.test(dialog.textContent)) {
+        const dialogText = dialog ? (readBoundedTextRaw(dialog, 4000, 160, 48) || '') : '';
+        if (dialog && dialogText && !el.closest('button, [role="button"]') &&
+            /Side Pane UI Available|Host Endpoint|側邊面板介面可用|主機端點|侧边面板界面可用|主机端点/.test(dialogText)) {
             const heading = el.closest('h1, h2, h3, [role="heading"]');
             if (heading && heading === dialog.querySelector('h1, h2, h3, [role="heading"]')) return true;
             // 2.36 的外掛詳細資訊標題可能只有一般文字容器，與執行狀態同列。
             const row = el.parentElement;
-            if (row && row !== dialog && norm(el.textContent) === value && row.firstElementChild === el &&
+            if (row && row !== dialog && norm(readBoundedText(el, 200, 16)) === value && row.firstElementChild === el &&
                 row.childElementCount <= 3 && Array.from(row.children).slice(1).some(sibling =>
-                    /^(Running|Stopped|執行中|已停止|运行中)$/.test(norm(sibling.textContent)))) return true;
+                    /^(Running|Stopped|執行中|已停止|运行中)$/.test(norm(readBoundedText(sibling, 64, 8))))) return true;
         }
 
         if (!PLUGIN_CONTROL_LABELS.has(value.toLowerCase()) && !/[.!?。！？]$/.test(value) &&
@@ -2499,7 +2774,7 @@
                 const headings = Array.from(cur.children || []).filter(child =>
                     child.matches?.('h1, h2, h3, h4, [role="heading"]'));
                 if (headings.length === 1 && !headings[0].contains(el) &&
-                    /^(Plugins|外掛程式|插件)$/.test(norm(headings[0].textContent))) return true;
+                    /^(Plugins|外掛程式|插件)$/.test(norm(readBoundedText(headings[0], 64, 8)))) return true;
             }
         }
         return false;
@@ -2515,7 +2790,7 @@
         for (let cur = el; cur && cur !== body; cur = cur.parentElement) {
             const trigger = cur.previousElementSibling;
             if (trigger?.matches?.('[data-testid="thinking-collapsible-trigger"]') &&
-                /^(Thought|Thinking|已思考|正在思考|思考過程)/i.test(norm(trigger.textContent))) return true;
+                /^(Thought|Thinking|已思考|正在思考|思考過程)/i.test(norm(readBoundedText(trigger, 120, 16)))) return true;
         }
         return false;
     }
@@ -2524,7 +2799,7 @@
         for (let cur = el, depth = 0; cur && depth < 3 && cur !== body; cur = cur.parentElement, depth++) {
             const next = cur.nextElementSibling;
             if (next?.matches?.(TOOL_CODE_BOX_SELECTOR) || next?.querySelector?.(TOOL_CODE_BOX_SELECTOR)) return true;
-            if (cur.childElementCount > 4 || norm(cur.textContent).length > 80 || cur.querySelector?.(TOOL_CODE_BOX_SELECTOR)) break;
+            if (cur.childElementCount > 4 || norm(readBoundedText(cur, 120, 16)).length > 80 || cur.querySelector?.(TOOL_CODE_BOX_SELECTOR)) break;
         }
         return false;
     }
@@ -2544,13 +2819,17 @@
         return translated ? translated + (hasColon ? '：' : '') : null;
     }
 
-    function translateIsolatedToolChrome(container) {
-        if (!container?.closest || container.closest(TOOL_CHROME_BLOCK_SELECTOR) || isActualThinkingBody(container)) return;
+    function translateIsolatedToolChrome(container, ancestorChecked = false) {
+        if (!container?.closest) return;
+        if (typeof container.matches === 'function' && container.matches(TOOL_CHROME_BLOCK_SELECTOR)) return;
+        if (!ancestorChecked && container.closest(TOOL_CHROME_BLOCK_SELECTOR)) return;
+        if (isActualThinkingBody(container)) return;
         const toolSelector = '[data-testid*="tool-call"], [data-testid*="tool-step"]';
         if (!container.closest(toolSelector) && !container.querySelector?.(toolSelector)) return;
         const candidates = [container, ...container.querySelectorAll('span, label, div, p, h1, h2, h3, h4, summary, dt')];
         for (const el of candidates) {
             if (el.childNodes.length !== 1 || el.firstChild.nodeType !== Node.TEXT_NODE ||
+                (typeof el.matches === 'function' && el.matches(TOOL_CHROME_BLOCK_SELECTOR)) ||
                 el.closest(TOOL_CHROME_BLOCK_SELECTOR) || !el.closest(toolSelector) || !hasAdjacentToolPayload(el)) continue;
             const node = el.firstChild;
             const translated = translateToolChrome(node, norm(node.nodeValue));
@@ -2560,82 +2839,150 @@
         }
     }
 
+    const COORDINATOR_ICON_LABELS = {
+        'Eye': ['眼睛', '眼睛'],
+        'Flask': ['烧瓶', '燒瓶'],
+        'Radar': ['雷达', '雷達'],
+        'Bot': ['机器人', '機器人'],
+        'Alert': ['提醒', '提醒'],
+        'Diff': ['差异', '差異'],
+        'Rocket': ['火箭', '火箭'],
+        'Bug': ['缺陷', '臭蟲'],
+        'Idea': ['灵感', '靈感'],
+        'Bolt': ['闪电', '閃電'],
+        'Package': ['软件包', '套件'],
+        'Document': ['文档', '文件']
+    };
+    const COORDINATOR_COLOR_LABELS = {
+        'Blue': ['蓝色', '藍色'],
+        'Purple': ['紫色', '紫色'],
+        'Green': ['绿色', '綠色'],
+        'Orange': ['橙色', '橘色'],
+        'Pink': ['粉色', '粉紅色'],
+        'Red': ['红色', '紅色'],
+        'Yellow': ['黄色', '黃色'],
+        'Teal': ['青色', '青綠色']
+    };
+
+    function translateElementAttributes(node, skipIsolationCheck = false, onlyAttrs = null, ancestorChecked = false) {
+        if (!node || node.nodeType !== Node.ELEMENT_NODE || typeof node.getAttribute !== 'function') return;
+        const tag = node.tagName.toUpperCase();
+        if (SKIP_TAGS.has(tag)) return;
+        const attrs = onlyAttrs || TRANSLATABLE_ATTRS;
+        let hasAny = false;
+        for (const attr of attrs) {
+            if (node.getAttribute(attr)) {
+                hasAny = true;
+                break;
+            }
+        }
+        if (!hasAny) return;
+        if (!skipIsolationCheck) {
+            if (ancestorChecked ? isElementSelfIsolated(node, true) : isCodeOrEditor(node, true)) return;
+        }
+        let inSwarmEl;
+        const getInSwarmEl = () => (inSwarmEl !== undefined ? inSwarmEl : (inSwarmEl = isSwarmUiContext(node)));
+        for (const attr of attrs) {
+            const v = node.getAttribute(attr);
+            if (!v) continue;
+            const t = norm(v);
+            if (/^\/[a-zA-Z0-9_.:-]+$/.test(t) || pluginReferenceName(t)) continue;
+            if (attr === 'title' && node.matches?.('.agy-aux-tab-title') && t !== norm(readBoundedText(node, 120, 16))) continue;
+            // Attribute values can be a command's accessible name even when
+            // its visible text node is protected separately. Never translate
+            // a command token or a Thinking Effort option in that context.
+            if (isSlashCommandNameNode(node, t) || isModelEffortLabelProtected(node, t) || isPluginNameNode(node, t)) continue;
+            let newAttr = translatePermissionChoice(v);
+            if (!newAttr && Object.prototype.hasOwnProperty.call(SCOPED_SWARM_MAP, t) && getInSwarmEl()) {
+                newAttr = SCOPED_SWARM_MAP[t][USE_TW ? 1 : 0];
+            }
+            if (!newAttr && attr === 'aria-label') {
+                const testId = node.getAttribute('data-testid') || '';
+                if (node.getAttribute('role') === 'radiogroup') {
+                    if (t === 'Icon') newAttr = USE_TW ? '圖示' : '图标';
+                    else if (t === 'Color') newAttr = USE_TW ? '顏色' : '颜色';
+                } else if (node.hasAttribute('data-agy-layout') && t === 'Layout') {
+                    newAttr = USE_TW ? '版面配置' : '布局';
+                } else if (testId.startsWith('coordinator-icon-option-') && Object.prototype.hasOwnProperty.call(COORDINATOR_ICON_LABELS, t)) {
+                    newAttr = COORDINATOR_ICON_LABELS[t][USE_TW ? 1 : 0];
+                } else if (testId.startsWith('coordinator-color-option-') && Object.prototype.hasOwnProperty.call(COORDINATOR_COLOR_LABELS, t)) {
+                    newAttr = COORDINATOR_COLOR_LABELS[t][USE_TW ? 1 : 0];
+                } else if (testId === 'chat-composer-attachment-remove' && /^Remove\s+(.+)$/i.test(t)) {
+                    newAttr = '移除 ' + t.replace(/^Remove\s+/i, '');
+                } else if (testId.startsWith('credential-rotate-')) {
+                    if (/^Configure\s+(.+)$/i.test(t)) newAttr = (USE_TW ? '設定 ' : '配置 ') + t.replace(/^Configure\s+/i, '');
+                    else if (/^Replace\s+(.+)$/i.test(t)) newAttr = (USE_TW ? '取代 ' : '替换 ') + t.replace(/^Replace\s+/i, '');
+                } else if (testId.startsWith('credential-delete-') && /^Delete\s+(.+)$/i.test(t)) {
+                    newAttr = (USE_TW ? '刪除 ' : '删除 ') + t.replace(/^Delete\s+/i, '');
+                }
+            }
+            if (!newAttr && attr === 'title' && t === 'Swarm' && node.classList && node.classList.contains('agy-aux-tab-title')) {
+                newAttr = '蜂群';
+            }
+            if (!newAttr) {
+                if (isFilePathOrUri(t)) continue;
+                newAttr = translateExactOrDynamic(t) || translateAttrDynamic(t);
+            }
+            if (!newAttr && getInSwarmEl()) {
+                newAttr = translateSwarmComposite(v);
+            }
+            newAttr = keepSourceEllipsis(v, newAttr);
+            if (newAttr && newAttr !== v) {
+                let originals = originalAttributeValues.get(node);
+                if (!originals) originalAttributeValues.set(node, originals = new Map());
+                const previous = originals.get(attr);
+                originals.set(attr, { source: previous && previous.value === v ? previous.source : v, value: newAttr });
+                let attrMap = translatedAttrValues.get(node);
+                if (!attrMap) {
+                    attrMap = Object.create(null);
+                    translatedAttrValues.set(node, attrMap);
+                }
+                attrMap[attr] = newAttr;
+                node.setAttribute(attr, newAttr);
+                if (attr === 'placeholder' && 'placeholder' in node && node.placeholder !== newAttr) {
+                    node.placeholder = newAttr;
+                }
+            }
+        }
+    }
+
     let translationDepth = 0;
-    function translateNode(node) {
+    function translateNode(node, ancestorChecked = false) {
         if (!node || (translationDepth === 0 && !mayTranslateDocument())) return;
         translationDepth++;
         try {
 
             if (node.nodeType === Node.DOCUMENT_FRAGMENT_NODE) {
-                if (node.host && isCodeOrEditor(node.host)) return;
-                for (const child of node.childNodes) translateNode(child);
+                if (!ancestorChecked && node.host && isCodeOrEditor(node.host)) return;
+                for (const child of node.childNodes) translateNode(child, true);
                 return;
             }
 
             if (node.nodeType === Node.ELEMENT_NODE) {
                 const tag = node.tagName.toUpperCase();
-                if (SKIP_TAGS.includes(tag)) return;
-                if (isCodeOrEditor(node, true)) {
-                    translateIsolatedToolChrome(node);
+                if (SKIP_TAGS.has(tag)) return;
+                if (tag === 'INPUT' || tag === 'TEXTAREA') {
+                    translateElementAttributes(node, false, null, ancestorChecked);
                     return;
                 }
-                // 翻译属性：placeholder, title, aria-label, aria-description (即使输入框获焦时也应正常汉化 placeholder 提示)
-                const inSwarmEl = isSwarmUiContext(node);
-                for (const attr of ['placeholder', 'title', 'aria-label', 'aria-description']) {
-                    const v = node.getAttribute(attr);
-                    if (v) {
-                        const t = norm(v);
-                        if (/^\/[a-zA-Z0-9_.:-]+$/.test(t) || pluginReferenceName(t)) continue;
-                        if (attr === 'title' && node.matches?.('.agy-aux-tab-title') && t !== norm(node.textContent)) continue;
-                        // Attribute values can be a command's accessible name even when
-                        // its visible text node is protected separately. Never translate
-                        // a command token or a Thinking Effort option in that context.
-                        if (isSlashCommandNameNode(node, t) || isModelEffortLabelProtected(node, t) || isPluginNameNode(node, t)) continue;
-                        let newAttr = translatePermissionChoice(v);
-                        if (!newAttr && inSwarmEl && Object.prototype.hasOwnProperty.call(SCOPED_SWARM_MAP, t)) {
-                            newAttr = SCOPED_SWARM_MAP[t][USE_TW ? 1 : 0];
-                        }
-                        if (!newAttr && attr === 'aria-label') {
-                            if (node.getAttribute('role') === 'radiogroup') {
-                                if (t === 'Icon') newAttr = USE_TW ? '圖示' : '图标';
-                                else if (t === 'Color') newAttr = USE_TW ? '顏色' : '颜色';
-                            } else if (node.hasAttribute('data-agy-layout') && t === 'Layout') {
-                                newAttr = USE_TW ? '版面配置' : '布局';
-                            }
-                        }
-                        if (!newAttr && attr === 'title' && t === 'Swarm' && node.classList && node.classList.contains('agy-aux-tab-title')) {
-                            newAttr = '蜂群';
-                        }
-                        if (!newAttr) {
-                            if (isFilePathOrUri(t)) continue;
-                            newAttr = translateExactOrDynamic(t) || translateAttrDynamic(t);
-                        }
-                        if (!newAttr && inSwarmEl) {
-                            newAttr = translateSwarmComposite(v);
-                        }
-                        newAttr = keepSourceEllipsis(v, newAttr);
-                        if (newAttr && newAttr !== v) {
-                            let originals = originalAttributeValues.get(node);
-                            if (!originals) originalAttributeValues.set(node, originals = new Map());
-                            const previous = originals.get(attr);
-                            originals.set(attr, { source: previous && previous.value === v ? previous.source : v, value: newAttr });
-                            node.setAttribute(attr, newAttr);
-                            if (attr === 'placeholder' && 'placeholder' in node) {
-                                node.placeholder = newAttr;
-                            }
-                        }
-                    }
+                if (tag === 'OPTION' && !node.hasAttribute('value')) {
+                    translateElementAttributes(node, false, null, ancestorChecked);
+                    return;
                 }
-
-                if (tag === 'INPUT' || tag === 'TEXTAREA') return;
-                if (tag === 'OPTION' && !node.hasAttribute('value')) return;
-                if (isCodeOrEditor(node) || node.isContentEditable) return;
+                const isolated = ancestorChecked ? isElementSelfIsolated(node) : isCodeOrEditor(node);
+                if (isolated || node.isContentEditable) {
+                    if (!node.isContentEditable) translateIsolatedToolChrome(node, ancestorChecked);
+                    return;
+                }
                 if (node.classList && (node.classList.contains('monaco-editor') || node.classList.contains('terminal') || node.classList.contains('xterm'))) return;
+                // 翻译属性：placeholder, title, aria-label, aria-description（隔离检查已在上方完成）
+                translateElementAttributes(node, true);
 
-                // 处理 FastPick / 列表底部的 "Show <N> more..." 复合节点
-                const elText = node.textContent ? node.textContent.trim() : '';
+                // 有界短文本讀取：避免對 body 或超長對話容器執行整樹 textContent 拼接
+                const rawBounded = readBoundedText(node, 500, 32);
+                const elText = rawBounded ? rawBounded.trim() : '';
                 // 省略號跟著原文：「Show 3 more」不補「...」，「Show 3 more…」保留原本的省略號字元
-                if (/^Show\s+\d+\s+more(?:\.\.\.|…)?$/i.test(elText)) {
+                if (elText && /^Show\s+\d+\s+more(?:\.\.\.|…)?$/i.test(elText)) {
                     const textChildren = Array.from(node.childNodes).filter(c => c.nodeType === Node.TEXT_NODE);
                     if (textChildren.length >= 2) {
                         for (const tc of textChildren) {
@@ -2670,7 +3017,7 @@
                 if (node.getAttribute && node.getAttribute('data-testid') === 'coordinator-welcome') {
                     const paragraphs = node.querySelectorAll ? node.querySelectorAll('p') : [];
                     for (const p of paragraphs) {
-                        const pNorm = norm(p.textContent || '');
+                        const pNorm = norm(readBoundedText(p, 500, 32));
                         const m = pNorm.match(/^Welcome to\s+(.+?)\.\s*I coordinate the work for this project\./i);
                         if (m) {
                             const projName = m[1].trim();
@@ -2698,7 +3045,7 @@
                 }
 
                 // 处理新手引导 "Get Anything Done with <AppName>" 拆分文本节点
-                if (/^Get Anything Done with\s+(.+)$/i.test(elText)) {
+                if (elText && /^Get Anything Done with\s+(.+)$/i.test(elText)) {
                     const textChildren = Array.from(node.childNodes).filter(c => c.nodeType === Node.TEXT_NODE);
                     if (textChildren.length >= 2 && norm(textChildren[0].nodeValue) === 'Get Anything Done with') {
                         writeTranslatedText(textChildren[0], USE_TW ? '使用 ' : '用 ');
@@ -2709,7 +3056,7 @@
                 }
 
                 // 處理 "Available for <projectId> project" 拆分文本節點
-                if (/^Available for\s+.+?\s+project$/i.test(elText)) {
+                if (elText && /^Available for\s+.+?\s+project$/i.test(elText)) {
                     const textChildren = Array.from(node.childNodes).filter(c => c.nodeType === Node.TEXT_NODE);
                     for (const tc of textChildren) {
                         const n = norm(tc.nodeValue);
@@ -2723,22 +3070,34 @@
 
                 if (node.shadowRoot) {
                     observeRoot(node.shadowRoot);
-                    translateNode(node.shadowRoot);
+                    translateNode(node.shadowRoot, true);
                 }
-                for (const child of node.childNodes) translateNode(child);
-                // 子節點都翻完後再判斷其間的空白：走訪到空白時，它後面的節點還沒翻譯
-                for (const child of node.childNodes) {
-                    if (isCjkGap(child)) refreshCjkGap(child);
-                    else if (edgeSpacedBase.has(child)) refreshEdgeSpaces(child);
+                const useParentSnapshot = node.childNodes.length > 1;
+                if (useParentSnapshot) {
+                    dfsParentTexts.set(node, rawBounded);
+                    if (rawBounded && !originalParentTexts.has(node)) {
+                        originalParentTexts.set(node, rawBounded);
+                    }
+                }
+                try {
+                    for (const child of node.childNodes) translateNode(child, true);
+                    // 子節點都翻完後再判斷其間的空白：走訪到空白時，它後面的節點還沒翻譯
+                    for (const child of node.childNodes) {
+                        if (isCjkGap(child)) refreshCjkGap(child);
+                        else if (edgeSpacedBase.has(child)) refreshEdgeSpaces(child);
+                    }
+                } finally {
+                    if (useParentSnapshot) dfsParentTexts.delete(node);
                 }
 
             } else if (node.nodeType === Node.TEXT_NODE) {
-                if (isCodeOrEditor(node)) return;
+                if (!ancestorChecked && isCodeOrEditor(node)) return;
 
                 let originalVal = node.nodeValue;
                 // React 改寫了這個節點（內容和本套件上次寫入的不同）：先前的翻譯與前後空白紀錄都不再適用，
                 // 之後判斷「是不是本套件的譯文」才不會誤用舊紀錄（例如節點被重用為使用者內容，或改成圖示名稱）
-                if (translatedValues.has(node) && translatedValues.get(node) !== originalVal) {
+                const cachedValue = translatedValues.get(node);
+                if (cachedValue !== undefined && cachedValue !== originalVal) {
                     translatedValues.delete(node);
                     edgeSpacedBase.delete(node);
                 }
@@ -2751,7 +3110,15 @@
                 }
                 if (!originalVal || originalVal.trim().length < 1) return;
 
-                if (translatedValues.get(node) !== originalVal) {
+                // 已翻譯且內容未變（僅放行可能因延遲 menu/swarm 角色重判的 New 譯文）或已確認無須翻譯：O(1) 立即早退
+                if (cachedValue === originalVal) {
+                    const newDefaultLabel = map.get('New');
+                    if (originalVal !== newDefaultLabel && norm(originalVal) !== newDefaultLabel) return;
+                } else if (unchangedTextValues.get(node) === originalVal) {
+                    return;
+                }
+
+                if (cachedValue !== originalVal) {
                     const permChoiceTrans = translatePermissionChoice(originalVal);
                     if (permChoiceTrans && permChoiceTrans !== originalVal) {
                         writeTranslatedText(node, permChoiceTrans);
@@ -2760,7 +3127,7 @@
                 }
 
                 // 处理 FastPick / 列表底部由于 React 节点拆分导致的 "Show ", num, " more..." 分段文本
-                const parentText = node.parentElement && node.parentElement.textContent ? node.parentElement.textContent.trim() : '';
+                const parentText = node.parentElement ? getParentText(node.parentElement).trim() : '';
                 if (isFilePathOrUri(originalVal.trim()) || isFilePathOrUri(parentText)) return;
                 if (parentText && (
                     /^(?:Show|显示另外|顯示另外)\s+\d+\s+(?:more|个|個)(?:\.\.\.|…)?$/i.test(parentText) ||
@@ -2788,7 +3155,6 @@
                 }
 
                 const valNorm = norm(originalVal);
-                const cachedValue = translatedValues.get(node);
                 if ((valNorm === 'New' || (cachedValue === originalVal && valNorm === map.get('New'))) && isModelMenuText(node)) {
                     if (originalVal !== '新') {
                         writeTranslatedText(node, '新');
@@ -2829,8 +3195,9 @@
                 }
 
                 let newVal = originalVal;
-                const inSwarmText = isSwarmUiContext(node.parentElement);
-                const scopedSwarmHit = (inSwarmText && Object.prototype.hasOwnProperty.call(SCOPED_SWARM_MAP, valNorm))
+                let inSwarmText;
+                const getInSwarmText = () => (inSwarmText !== undefined ? inSwarmText : (inSwarmText = isSwarmUiContext(node.parentElement)));
+                const scopedSwarmHit = (Object.prototype.hasOwnProperty.call(SCOPED_SWARM_MAP, valNorm) && getInSwarmText())
                     ? SCOPED_SWARM_MAP[valNorm][USE_TW ? 1 : 0]
                     : null;
                 const scopedModelHit = (scopedSwarmHit === null && valNorm === 'Recommended' && isModelMenuText(node))
@@ -2848,10 +3215,10 @@
                     if (ctxTrans !== null) {
                         newVal = ctxTrans;
                     } else {
-                        const swarmComp = inSwarmText ? translateSwarmComposite(originalVal) : null;
+                        const swarmComp = (HAS_LATIN_RE.test(valNorm) && getInSwarmText()) ? translateSwarmComposite(originalVal) : null;
                         if (swarmComp !== null) {
                             newVal = swarmComp;
-                        } else if (valNorm.length > 15 && valNorm.includes(' ') && longMissCache.get(node) !== valNorm) {
+                        } else if (valNorm.length > 15 && valNorm.includes(' ') && HAS_LATIN_RE.test(valNorm) && longMissCache.get(node) !== valNorm) {
                             // 长句子串滑动替换与末尾截断智能匹配（词边界防护 + 失败缓存）
                             const isTruncated = (valNorm.endsWith('...') || valNorm.endsWith('…')) && valNorm.length >= 35;
                             const cleanVal = isTruncated ? valNorm.replace(/(\.\.\.|…)$/, '').trim().toLowerCase() : '';
@@ -2892,6 +3259,11 @@
                     edgeSpacedBase.delete(node);
                 }
                 if (newVal !== originalVal) {
+                    const p = node.parentElement;
+                    if (p && !originalParentTexts.has(p)) {
+                        const snap = getParentText(p);
+                        if (snap) originalParentTexts.set(p, snap);
+                    }
                     writeTranslatedText(node, newVal);
                 } else {
                     unchangedTextValues.set(node, originalVal);
@@ -2930,12 +3302,14 @@
         if (isEditableContent(node)) return;
         const originals = originalAttributeValues.get(node);
         if (!originals) return;
+        const cachedAttrs = translatedAttrValues.get(node);
         for (const [attr, record] of originals) {
             if (node.getAttribute(attr) !== record.value) {
                 originals.delete(attr);
             } else if (isCodeOrEditor(node, true) || isPluginNameNode(node, norm(record.source)) ||
                 isSlashCommandNameNode(node, norm(record.source)) || isModelEffortLabelProtected(node, norm(record.source))) {
                 originals.delete(attr);
+                if (cachedAttrs) delete cachedAttrs[attr];
                 node.setAttribute(attr, record.source);
             }
         }
@@ -2954,12 +3328,23 @@
         }
     }
 
+    function hasAncestorInSet(node, nodeSet) {
+        let parent = node && (node.parentNode || (node.nodeType === Node.DOCUMENT_FRAGMENT_NODE ? node.host : null));
+        while (parent) {
+            if (nodeSet.has(parent)) return true;
+            parent = parent.parentNode || (parent.nodeType === Node.DOCUMENT_FRAGMENT_NODE ? parent.host : null);
+        }
+        return false;
+    }
+
+    const STRUCTURAL_ATTRS = new Set(['role', 'aria-labelledby', 'data-testid', 'data-plugin-name', 'translate', 'contenteditable']);
     let documentActivated = false;
     const observer = typeof MutationObserver === 'function' ? new MutationObserver(mutations => {
         if (!mayTranslateDocument()) return;
         if (!documentActivated) { startEngine(); return; }
-        // MutationObserver 已將同步變更收成一批，直接去除重複及祖孫項目，保留既有更新時序。
+        // MutationObserver 已將同步變更收成一批，直接去除重複與祖孫項目，純屬性變更僅更新異動屬性。
         const pending = new Set();
+        const pendingAttrNodes = new Map();
         const invalidate = new Set();
         const menuTargets = new Set();
         for (const m of mutations) {
@@ -2993,18 +3378,31 @@
                     refreshGapsAround(m.target);
                 }
             } else if (m.type === 'attributes') {
-                pending.add(m.target);
-                invalidate.add(m.target);
+                if (STRUCTURAL_ATTRS.has(m.attributeName)) {
+                    pending.add(m.target);
+                    invalidate.add(m.target);
+                } else if (m.attributeName) {
+                    const lastAttrs = translatedAttrValues.get(m.target);
+                    const curVal = m.target.getAttribute ? m.target.getAttribute(m.attributeName) : null;
+                    if (!lastAttrs || lastAttrs[m.attributeName] !== curVal) {
+                        let attrSet = pendingAttrNodes.get(m.target);
+                        if (!attrSet) {
+                            attrSet = new Set();
+                            pendingAttrNodes.set(m.target, attrSet);
+                        }
+                        attrSet.add(m.attributeName);
+                    }
+                }
                 if (m.attributeName === 'aria-label' || m.attributeName === 'aria-labelledby') menuTargets.add(m.target);
             }
         }
+        for (const [attrNode, attrSet] of pendingAttrNodes) {
+            if (attrNode.isConnected === false || pending.has(attrNode) || hasAncestorInSet(attrNode, pending)) continue;
+            restoreOwnedAttributes(attrNode);
+            translateElementAttributes(attrNode, false, attrSet);
+        }
         for (const node of pending) {
-            if (node.isConnected === false) continue;
-            let covered = false;
-            for (let parent = node.parentNode; parent; parent = parent.parentNode || parent.host) {
-                if (pending.has(parent)) { covered = true; break; }
-            }
-            if (covered) continue;
+            if (node.isConnected === false || hasAncestorInSet(node, pending)) continue;
             // 重新插入的節點可能已換了用途，不能沿用外掛名稱或其他情境的未翻譯快取。
             if (invalidate.has(node)) invalidateUnchangedText(node);
             translateNode(node);

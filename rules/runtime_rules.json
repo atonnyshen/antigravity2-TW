@@ -994,9 +994,463 @@
       "flags": "i",
       "sc": "请参阅 {1}：{2}",
       "tw": "請參閱 {1}：{2}"
+    },
+    {
+      "id": "replies-count",
+      "pattern": "^(\\d+)\\s+repl(?:y|ies)$",
+      "flags": "i",
+      "sc": "{1} 条回复",
+      "tw": "{1} 則回覆"
+    },
+    {
+      "id": "search-matches-count",
+      "pattern": "^(\\d+\\+?)\\s+match(?:es)?$",
+      "flags": "i",
+      "sc": "{1} 个匹配项",
+      "tw": "{1} 個相符項目"
+    },
+    {
+      "id": "scroll-to-bottom-unread",
+      "pattern": "^Scroll to Bottom\\s*\\((\\d+)\\s+unread\\)$",
+      "flags": "i",
+      "sc": "滚动到底部 ({1} 条未读)",
+      "tw": "捲動至底部 ({1} 則未讀)"
+    },
+    {
+      "id": "sort-filter-active",
+      "pattern": "^Sort and filter conversations\\s*\\((\\d+)\\s+active\\)$",
+      "flags": "i",
+      "sc": "排序和筛选会话 ({1} 个已启用)",
+      "tw": "排序和篩選對話 ({1} 個已啟用)"
+    },
+    {
+      "id": "reply-in-thread-to",
+      "pattern": "^Reply in thread to\\s+(.+)$",
+      "flags": "i",
+      "sc": "在讨论串中回复 {1}",
+      "tw": "在討論串中回覆 {1}"
+    },
+    {
+      "id": "copied-link-to",
+      "pattern": "^Copied link to\\s+(.+)$",
+      "flags": "i",
+      "sc": "已复制 {1} 的链接",
+      "tw": "已複製 {1} 的連結"
+    },
+    {
+      "id": "copy-link-to",
+      "pattern": "^Copy link to\\s+(.+)$",
+      "flags": "i",
+      "sc": "复制 {1} 的链接",
+      "tw": "複製 {1} 的連結"
+    },
+    {
+      "id": "open-thread-colon",
+      "pattern": "^Open thread:\\s*(.+)$",
+      "flags": "i",
+      "sc": "打开讨论串：{1}",
+      "tw": "開啟討論串：{1}"
+    },
+    {
+      "id": "open-thread-item",
+      "pattern": "^Open thread\\s+(.+)$",
+      "flags": "i",
+      "sc": "打开讨论串 {1}",
+      "tw": "開啟討論串 {1}"
+    },
+    {
+      "id": "thread-title",
+      "pattern": "^Thread:\\s*(.+)$",
+      "flags": "i",
+      "sc": "讨论串：{1}",
+      "tw": "討論串：{1}"
+    },
+    {
+      "id": "view-fullscreen-item",
+      "pattern": "^View\\s+(.+?)\\s+full screen$",
+      "flags": "i",
+      "sc": "全屏查看 {1}",
+      "tw": "全螢幕檢視 {1}"
+    },
+    {
+      "id": "screenshot-for-target",
+      "pattern": "^Screenshot for\\s+(.+)$",
+      "flags": "i",
+      "sc": "{1} 的截图",
+      "tw": "{1} 的螢幕截圖"
+    },
+    {
+      "id": "max-attachments-reached",
+      "pattern": "^Maximum\\s+(\\d+)\\s+attachments reached$",
+      "flags": "i",
+      "sc": "已达到最大附件数量限制 ({1} 个)",
+      "tw": "已達到附件數量上限 ({1} 個)"
+    },
+    {
+      "id": "looks-good-on-item",
+      "pattern": "^Looks good on\\s+(.+?)\\s+[—–-]\\s+go ahead and proceed\\.?$",
+      "flags": "i",
+      "sc": "{1} 看起来不错 — 请继续执行。",
+      "tw": "{1} 看起來不錯 — 請繼續執行。"
+    },
+    {
+      "id": "running-automation-now",
+      "pattern": "^Running\\s+[“\"](.+?)[”\"]\\s+now$",
+      "flags": "i",
+      "sc": "正在立即运行“{1}”",
+      "tw": "正在立即執行「{1}」"
+    },
+    {
+      "id": "run-failed-detail",
+      "pattern": "^Run failed:\\s*(.+)$",
+      "flags": "i",
+      "sc": "运行失败：{1}",
+      "tw": "執行失敗：{1}"
+    },
+    {
+      "id": "automation-error-detail",
+      "pattern": "^Automation error:\\s*(.+)$",
+      "flags": "i",
+      "sc": "自动化错误：{1}",
+      "tw": "自動化錯誤：{1}"
+    },
+    {
+      "id": "compare-responses-models",
+      "pattern": "^Compare responses from\\s+(\\d+)\\s+models side-by-side to find the best result\\.?$",
+      "flags": "i",
+      "sc": "并排比较来自 {1} 个模型的回复，以找到最佳结果。",
+      "tw": "並排比較來自 {1} 個模型的回覆，以找出最佳結果。"
+    },
+    {
+      "id": "conflicts-with-press-enter",
+      "pattern": "^Conflicts with\\s+\"(.+?)\"\\s*\\(press Enter to replace\\)$",
+      "flags": "i",
+      "sc": "与“{1}”冲突（按 Enter 替换）",
+      "tw": "與「{1}」衝突（按 Enter 取代）"
+    },
+    {
+      "id": "conflicts-with-reason",
+      "pattern": "^Conflicts with\\s+\"(.+?)\"\\s*\\((.+?)\\)$",
+      "flags": "i",
+      "sc": "与“{1}”冲突（{2}）",
+      "tw": "與「{1}」衝突（{2}）"
+    },
+    {
+      "id": "conflicts-with-name",
+      "pattern": "^Conflicts with\\s+\"(.+?)\"$",
+      "flags": "i",
+      "sc": "与“{1}”冲突",
+      "tw": "與「{1}」衝突"
+    },
+    {
+      "id": "conflict-also-assigned",
+      "pattern": "^Conflict:\\s*also assigned to\\s+(.+)$",
+      "flags": "i",
+      "sc": "冲突：同时分配给 {1}",
+      "tw": "衝突：同時指派給 {1}"
+    },
+    {
+      "id": "conversations-in-progress-cancel",
+      "pattern": "^You have\\s+(\\d+)\\s+conversations in progress\\.\\s*Updating will cancel them and you'll need to manually restart them\\.?$",
+      "flags": "i",
+      "sc": "您有 {1} 个会话正在进行中。更新将会取消这些会话，之后需要您手动重新启动。",
+      "tw": "您有 {1} 個對話正在進行中。更新將會取消這些對話，之後需要您手動重新啟動。"
+    },
+    {
+      "id": "conversations-in-progress-resume",
+      "pattern": "^You have\\s+(\\d+)\\s+conversations in progress\\.\\s*Updating will interrupt them,\\s*and they will automatically resume once the update completes\\.?$",
+      "flags": "i",
+      "sc": "您有 {1} 个会话正在进行中。更新将会中断这些会话，并在更新完成后自动恢复。",
+      "tw": "您有 {1} 個對話正在進行中。更新將會中斷這些對話，並在更新完成後自動恢復。"
+    },
+    {
+      "id": "reset-cleared-count",
+      "pattern": "^Reset\\s*\\((\\d+)\\s+cleared\\)$",
+      "flags": "i",
+      "sc": "重置 ({1} 已清除)",
+      "tw": "重設 ({1} 已清除)"
+    },
+    {
+      "id": "show-all-count",
+      "pattern": "^Show all\\s*\\((\\d+)\\)$",
+      "flags": "i",
+      "sc": "显示全部 ({1})",
+      "tw": "顯示全部 ({1})"
+    },
+    {
+      "id": "restore-cleared-count",
+      "pattern": "^Restore\\s+(\\d+)\\s+cleared$",
+      "flags": "i",
+      "sc": "恢复 {1} 条已清除",
+      "tw": "復原 {1} 項已清除"
+    },
+    {
+      "id": "hide-non-admin-count",
+      "pattern": "^Hide non-admin\\s*\\((\\d+)\\)$",
+      "flags": "i",
+      "sc": "隐藏非管理员 ({1})",
+      "tw": "隱藏非管理員 ({1})"
+    },
+    {
+      "id": "show-all-hidden-count",
+      "pattern": "^Show all\\s*\\((\\d+)\\s+hidden\\)$",
+      "flags": "i",
+      "sc": "显示全部 ({1} 已隐藏)",
+      "tw": "顯示全部 ({1} 已隱藏)"
+    },
+    {
+      "id": "forked-from-title",
+      "pattern": "^Forked from\\s+(.+)$",
+      "flags": "i",
+      "sc": "分支自 {1}",
+      "tw": "分支自 {1}"
+    },
+    {
+      "id": "no-settings-match-query",
+      "pattern": "^No settings match\\s+[“\"](.+?)[”\"]$",
+      "flags": "i",
+      "sc": "没有匹配“{1}”的设置",
+      "tw": "沒有符合「{1}」的設定"
+    },
+    {
+      "id": "no-messages-matching-loaded",
+      "pattern": "^No messages matching\\s+[“\"](.+?)[”\"]\\s+in loaded messages\\.?$",
+      "flags": "i",
+      "sc": "没有匹配“{1}”的消息（仅限已加载消息）。",
+      "tw": "找不到符合「{1}」的訊息（僅限已載入訊息）。"
+    },
+    {
+      "id": "searching-loaded-messages-older",
+      "pattern": "^Searching\\s+(\\d+)\\s+loaded messages?\\s*[—–-]\\s*older history available$",
+      "flags": "i",
+      "sc": "正在搜索 {1} 条已加载的消息 — 有更早的历史记录可用",
+      "tw": "正在搜尋 {1} 則已載入的訊息 — 有更早的歷史記錄可用"
+    },
+    {
+      "id": "attached-count-badge",
+      "pattern": "^(\\d+)\\s+Attached$",
+      "sc": "{1} 项已附加",
+      "tw": "{1} 項已附加"
+    },
+    {
+      "id": "add-and-apply-item",
+      "pattern": "^Add & apply\\s+(.+)$",
+      "flags": "i",
+      "sc": "添加并应用 {1}",
+      "tw": "新增並套用 {1}"
+    },
+    {
+      "id": "enable-and-apply-item",
+      "pattern": "^Enable & apply\\s+(.+)$",
+      "flags": "i",
+      "sc": "启用并应用 {1}",
+      "tw": "啟用並套用 {1}"
+    },
+    {
+      "id": "apply-item",
+      "pattern": "^Apply\\s+(.+)$",
+      "flags": "i",
+      "sc": "应用 {1}",
+      "tw": "套用 {1}"
+    },
+    {
+      "id": "applied-item",
+      "pattern": "^Applied\\s+(.+)$",
+      "flags": "i",
+      "sc": "已应用 {1}",
+      "tw": "已套用 {1}"
+    },
+    {
+      "id": "edit-item-in-chat",
+      "pattern": "^Edit\\s+(.+?)\\s+in chat$",
+      "flags": "i",
+      "sc": "在聊天中编辑 {1}",
+      "tw": "在對話中編輯 {1}"
+    },
+    {
+      "id": "set-up-item-in-chat",
+      "pattern": "^Set up\\s+(.+?)\\s+in chat$",
+      "flags": "i",
+      "sc": "在聊天中配置 {1}",
+      "tw": "在對話中設定 {1}"
+    },
+    {
+      "id": "retry-loading-sign-in-for",
+      "pattern": "^Retry loading sign-in for\\s+(.+)$",
+      "flags": "i",
+      "sc": "重试加载 {1} 的登录状态",
+      "tw": "重試載入 {1} 的登入狀態"
+    },
+    {
+      "id": "couldnt-load-bare-link-title",
+      "pattern": "^Couldn't load link title$",
+      "flags": "i",
+      "sc": "无法加载链接标题",
+      "tw": "無法載入連結標題"
+    },
+    {
+      "id": "couldnt-load-provider-link-title",
+      "pattern": "^Couldn't load\\s+(.+?)\\s+link title$",
+      "flags": "i",
+      "sc": "无法加载 {1} 链接标题",
+      "tw": "無法載入 {1} 連結標題"
+    },
+    {
+      "id": "couldnt-load-item-title",
+      "pattern": "^Couldn't load\\s+(.+?)\\s+title$",
+      "flags": "i",
+      "sc": "无法加载 {1} 标题",
+      "tw": "無法載入 {1} 標題"
+    },
+    {
+      "id": "no-access-bare-link-title",
+      "pattern": "^You don't have access to this link,\\s*so its title couldn't be added\\.?$",
+      "flags": "i",
+      "sc": "您无权访问此链接，因此无法添加标题。",
+      "tw": "您沒有此連結的存取權限，因此無法新增標題。"
+    },
+    {
+      "id": "no-access-provider-link-title",
+      "pattern": "^You don't have access to this\\s+(.+?)\\s+link,\\s*so its title couldn't be added\\.?$",
+      "flags": "i",
+      "sc": "您无权访问此 {1} 链接，因此无法添加标题。",
+      "tw": "您沒有此 {1} 連結的存取權限，因此無法新增標題。"
+    },
+    {
+      "id": "timed-out-bare-link-title",
+      "pattern": "^Timed out fetching the link's title\\.?$",
+      "flags": "i",
+      "sc": "获取链接标题超时。",
+      "tw": "擷取連結標題逾時。"
+    },
+    {
+      "id": "timed-out-provider-link-title",
+      "pattern": "^Timed out fetching the\\s+(.+?)\\s+link's title\\.?$",
+      "flags": "i",
+      "sc": "获取 {1} 链接标题超时。",
+      "tw": "擷取 {1} 連結標題逾時。"
+    },
+    {
+      "id": "couldnt-fetch-bare-link-title",
+      "pattern": "^Couldn't fetch the link's title\\.?$",
+      "flags": "i",
+      "sc": "无法获取链接标题。",
+      "tw": "無法擷取連結標題。"
+    },
+    {
+      "id": "couldnt-fetch-provider-link-title",
+      "pattern": "^Couldn't fetch the\\s+(.+?)\\s+link's title\\.?$",
+      "flags": "i",
+      "sc": "无法获取 {1} 链接标题。",
+      "tw": "無法擷取 {1} 連結標題。"
+    },
+    {
+      "id": "and-n-others",
+      "pattern": "^and\\s+(\\d+)\\s+others?$",
+      "flags": "i",
+      "sc": "以及另外 {1} 人",
+      "tw": "以及其他 {1} 人"
+    },
+    {
+      "id": "n-people",
+      "pattern": "^(\\d+)\\s+(?:person|people)$",
+      "flags": "i",
+      "sc": "{1} 人",
+      "tw": "{1} 人"
+    },
+    {
+      "id": "could-not-apply-permissions-detail",
+      "pattern": "^Could not apply the selected permissions:\\s*(.+)$",
+      "flags": "i",
+      "sc": "无法应用所选权限：{1}",
+      "tw": "無法套用所選權限：{1}"
+    },
+    {
+      "id": "oauth-signin-unavailable-provider",
+      "pattern": "^OAuth sign-in URL is not available for provider:\\s*(.+)$",
+      "flags": "i",
+      "sc": "提供程序 {1} 暂无可用的 OAuth 登录 URL",
+      "tw": "提供者 {1} 不提供 OAuth 登入網址"
+    },
+    {
+      "id": "blocked-agent-signin-popup",
+      "pattern": "^Blocked agent-triggered sign-in popup\\s+(.+?);\\s*ask the user to sign in\\.?$",
+      "flags": "i",
+      "sc": "已拦截智能体触发的登录弹窗 {1}；请让用户登录。",
+      "tw": "已封鎖由代理觸發的登入彈出視窗 {1}；請要求使用者登入。"
+    },
+    {
+      "id": "error-starting-sign-in",
+      "pattern": "^Error starting sign-in:\\s*(.+)$",
+      "flags": "i",
+      "sc": "启动登录时出错：{1}",
+      "tw": "啟動登入時發生錯誤：{1}"
+    },
+    {
+      "id": "sign-in-failed-detail",
+      "pattern": "^Sign-in failed:\\s*(.+)$",
+      "flags": "i",
+      "sc": "登录失败：{1}",
+      "tw": "登入失敗：{1}"
+    },
+    {
+      "id": "managed-by-automation",
+      "pattern": "^Managed by the\\s+(.+?)\\s+automation$",
+      "flags": "i",
+      "sc": "由“{1}”自动化任务管理",
+      "tw": "由「{1}」自動化任務管理"
     }
   ],
   "attrDynamicRules": [
+    {
+      "id": "attr-add-and-apply",
+      "pattern": "^Add & apply\\s+(.+)$",
+      "flags": "i",
+      "sc": "添加并应用 {1}",
+      "tw": "新增並套用 {1}"
+    },
+    {
+      "id": "attr-enable-and-apply",
+      "pattern": "^Enable & apply\\s+(.+)$",
+      "flags": "i",
+      "sc": "启用并应用 {1}",
+      "tw": "啟用並套用 {1}"
+    },
+    {
+      "id": "attr-apply",
+      "pattern": "^Apply\\s+(.+)$",
+      "flags": "i",
+      "sc": "应用 {1}",
+      "tw": "套用 {1}"
+    },
+    {
+      "id": "attr-adding",
+      "pattern": "^Adding\\s+(.+)$",
+      "flags": "i",
+      "sc": "正在添加 {1}",
+      "tw": "正在新增 {1}"
+    },
+    {
+      "id": "attr-enabling",
+      "pattern": "^Enabling\\s+(.+)$",
+      "flags": "i",
+      "sc": "正在启用 {1}",
+      "tw": "正在啟用 {1}"
+    },
+    {
+      "id": "attr-edit-in-chat",
+      "pattern": "^Edit\\s+(.+?)\\s+in chat$",
+      "flags": "i",
+      "sc": "在聊天中编辑 {1}",
+      "tw": "在對話中編輯 {1}"
+    },
+    {
+      "id": "attr-retry-loading-sign-in",
+      "pattern": "^Retry loading sign-in for\\s+(.+)$",
+      "flags": "i",
+      "sc": "重试加载 {1} 的登录状态",
+      "tw": "重試載入 {1} 的登入狀態"
+    },
     {
       "id": "attr-reply-thread",
       "pattern": "^Reply in thread to (.+)$",

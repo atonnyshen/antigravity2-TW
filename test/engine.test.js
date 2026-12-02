@@ -84,7 +84,7 @@ test('FastPick and split text nodes are properly localized', () => {
         nodeType: 1,
         tagName: 'DIV',
         textContent: 'Show 10 more...',
-        childNodes: [tc1, tc2],
+        childNodes: [tc1, { nodeType: 3, nodeValue: '10' }, tc2],
         getAttribute: () => null,
         closest: () => false,
         getRootNode: () => ({})
@@ -1501,7 +1501,7 @@ test('CJK gap collapse is undone when React reuses neighbor text nodes, and nest
     // 判斷空白時不翻譯鄰近子樹：巢狀結構每個節點只走訪一次（修正前每多一層呼叫次數加倍）
     const counter = new JSDOM('<body></body>').window;
     const prefix = js.slice(0, js.indexOf('    const observer ='))
-        .replace('function translateNode(node) {', 'function translateNode(node) {globalThis.calls++;');
+        .replace('function translateNode(node, ancestorChecked = false) {', 'function translateNode(node, ancestorChecked = false) {globalThis.calls++;');
     const context = { Node: counter.Node, document: counter.document, console, calls: 0 };
     vm.runInNewContext(prefix + '\n globalThis.hooks = { translateNode }; })();', context);
     let nested = counter.document.createElement('span');

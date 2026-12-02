@@ -1,5 +1,23 @@
 # 更新紀錄
 
+## 3.9.0 — 2026-12-02
+
+### Antigravity v2.37.0 介面適配與作用域隔離最佳化
+
+- **v2.37.0 靜態掃描基準與詞庫擴充**：以實際 Antigravity `v2.37.0` 桌面端頁面資源重建介面字串基準（共 `2,910` 條，較 `v2.36.0` 新增 `25` 條、移除 `9` 條；記錄來源 `bytes` 與 `SHA-256`）。新增 `dicts/page_v237.json` 與 `dicts_tw/page_v237.json` 涵蓋討論串連結操作（`Copy thread link`、`Copied thread link`、`Thread link copied`）、反應與引用介面（`Remove your reaction`、`React with {0}`、`and N others`、`N people`、`Quoted message`）、遠端自動化對話設定入口（`Set up in chat`、`Edit in chat`、`Set up remote automation in chat`、`Describe what should run and when...`）、主題與設定即時套用（`Add & apply`、`Enable & apply`、`Applying...`、`Enabling...`）、登入異常提示（`Sign-in is currently unavailable.`、`Retry loading sign-in for {0}`）及連結標題錯誤系列模板；預先填入聊天輸入框的自動化提示詞保留原文不翻。
+- **規則優先序修正與作用域防誤譯**：修正 `attr-add`／`attr-enable` 與 `^Set up\s+(.+)$` 先行攔截導致 `Add & apply Dark Mode` 誤譯為「新增 & apply Dark Mode」及 `Set up in chat` 誤譯為「設定 in chat」的問題，確保多詞組模板優先命中。同步上游 `34d02a4` 的 80 餘條靜態詞條（含 ADC／環境憑證登出說明、網路機密／環境變數表單驗證、討論串搜尋狀態等）並以台灣軟體體例校訂；將 `Alert`、`Bug`、`Canceling`、`Deliverable`、`Diff`、`Document`、`Feeds`、`Idea`、`Inspect`、`Key`、`Link`、`Package`、`Respond`、`Rocket`、`Value`、`Worker`、`Message`（引用區後備標題）與 `People`（`@提及` 人員分區）改以面板／元件作用域精準比對，避免外掛名稱或一般程式碼識別字遭誤譯；`COORDINATOR_ICON_LABELS` 與 `COORDINATOR_COLOR_LABELS` 同步補齊。
+- **主行程補丁核驗**：針對官方 `v2.37.0` 原始 `app.asar` 逐一驗證 `src/main_patches.js` 各注入點（選單、系統匣、更新彈窗、主行程對話框、IPC 資料夾、SSH 遠端連線流程與 WSL 等），全數命中且未見漏譯。
+
+### 執行期效能與快取架構升級（整合上游 `b68d33b`）
+
+- **有界讀取取代整樹掃描**：於 `src/preload_runtime.js` 引入 `readBoundedTextRaw`／`readBoundedText`／`getParentText`（配合 `dfsParentTexts` 與 `originalParentTexts` 快取）及 `SHORT_TEXT_SKIP_TAGS`，在走訪大容器或複雜 SVG 按鈕時依節點與字元上限提早結束，消除 `innerText` 重排與整樹 `.textContent` 二次方拼接。
+- **下行祖先省略與屬性差異追蹤**：`SKIP_TAGS` 改用 `Set` O(1) 查詢；`translateNode` 下行引入 `isElementSelfIsolated` 與 `translateIsolatedToolChrome(node, ancestorChecked)`，在祖先已確認非隔離區時免除重複 `closest()` 沿鏈查詢；`translateExactOrDynamic` 新增非拉丁字元短路檢查（`HAS_LATIN_RE`）及 8,000 筆上限之 LRU `EXACT_DYNAMIC_CACHE`；`MutationObserver` 新增 `hasAncestorInSet` 祖孫剪枝與 `translatedAttrValues` 屬性差異比對，避免未變動屬性或已翻譯節點反覆觸發重掃。
+- **效能與邊界回歸測試**：新增 `test/ui237_and_perf.test.js`，涵蓋 356 步超長對話（12,000+ 節點）零 `innerText`／零整樹 `textContent` 與二次走訪 `closest() <= 10` 斷言、`readBoundedTextRaw` 200 層空殼早退、8,000 筆快取淘汰、v2.37.0 規則優先序及面板作用域正反向隔離測試。
+
+### 升級方式
+
+**請下載本版 GitHub 發布頁的 Source code (zip)，完整解壓縮後重新執行安裝器並同步背景守護。** 本版包含執行期效能引擎與規則邏輯更新，純翻譯資料包只含字典與 `rules/` 資料，無法單獨升級引擎程式碼。完成後請完整結束並重新啟動 Antigravity 以載入新版套件。
+
 ## 3.8.4 — 2026-11-30
 
 ### Antigravity 2.36 介面與台灣用語

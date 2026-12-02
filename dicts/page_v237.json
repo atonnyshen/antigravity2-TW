@@ -1,0 +1,19 @@
+{
+  "Add & apply": "添加并应用",
+  "Applying...": "正在应用...",
+  "Copied thread link": "已复制讨论串链接",
+  "Copy thread link": "复制讨论串链接",
+  "Describe what should run and when — the agent will ask any follow-up questions and configure the schedule for you.": "描述要运行的内容与时间 —— 智能体将提出后续问题并为您配置定时计划。",
+  "Edit in chat": "在聊天中编辑",
+  "Enable & apply": "启用并应用",
+  "Enabling...": "正在启用...",
+  "From settings": "来自设置",
+  "OAuth authorization URL is not available for remote automations": "远程自动化不支持 OAuth 授权 URL",
+  "Quoted message": "引用的消息",
+  "Remove your reaction": "移除您的回应",
+  "Set up in chat": "在聊天中配置",
+  "Set up or change a remote automation in chat": "在聊天中配置或更改远程自动化",
+  "Set up remote automation in chat": "在聊天中配置远程自动化",
+  "Sign-in is currently unavailable.": "当前无法登录。",
+  "Thread link copied": "讨论串链接已复制"
+}
