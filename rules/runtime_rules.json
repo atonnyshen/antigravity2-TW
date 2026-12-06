@@ -1612,6 +1612,97 @@
       "flags": "i",
       "sc": "请打开 {1} 以批准或接管。",
       "tw": "請開啟 {1} 以核准或接管。"
+    },
+    {
+      "id": "saved-gemini-api-key-ending",
+      "pattern": "^Saved Gemini API key ending in\\s+(.+)$",
+      "flags": "i",
+      "sc": "已保存结尾为 {1} 的 Gemini API 密钥",
+      "tw": "已儲存結尾為 {1} 的 Gemini API 金鑰"
+    },
+    {
+      "id": "banked-reset-redeemed",
+      "pattern": "^Redeemed (.+?)!\\s*(.+?)\\s+(?:are|is) back to 100%\\.?$",
+      "flags": "i",
+      "sc": "已兑换 {1}！{2} 已恢复至 100%。",
+      "tw": "已兌換 {1}！{2} 已恢復至 100%。"
+    },
+    {
+      "id": "banked-reset-expires-days-with-prefix",
+      "pattern": "^(.+?)\\s*·\\s*Expires\\s+(.+?)\\s+\\((\\d+)d left\\)$",
+      "flags": "i",
+      "sc": "{1} · 过期时间：{2}（剩余 {3} 天）",
+      "tw": "{1} · 到期日：{2}（剩餘 {3} 天）"
+    },
+    {
+      "id": "banked-reset-expires-days",
+      "pattern": "^·\\s*Expires\\s+(.+?)\\s+\\((\\d+)d left\\)$",
+      "flags": "i",
+      "sc": " · 过期时间：{1}（剩余 {2} 天）",
+      "tw": " · 到期日：{1}（剩餘 {2} 天）"
+    },
+    {
+      "id": "clearing-cookies-sign-out",
+      "pattern": "^Clearing cookies and site data for\\s+(.+?)\\s+may sign you out of this site\\.$",
+      "flags": "i",
+      "sc": "清除 {1} 的 Cookie 和网站数据可能会使您退出此网站。",
+      "tw": "清除 {1} 的 Cookie 與網站資料可能會使您登出此網站。"
+    },
+    {
+      "id": "start-best-of-n",
+      "pattern": "^Start Best-of-(\\d+)$",
+      "flags": "i",
+      "sc": "启动 Best-of-{1}",
+      "tw": "啟動 Best-of-{1}"
+    },
+    {
+      "id": "n-selected",
+      "pattern": "^(\\d+)\\s+selected$",
+      "flags": "i",
+      "sc": "已选择 {1} 项",
+      "tw": "已選取 {1} 項"
+    },
+    {
+      "id": "commit-n-file-changes-to",
+      "pattern": "^Commit\\s+(\\d+)\\s+file\\s+changes?\\s+to$",
+      "flags": "i",
+      "sc": "提交 {1} 个文件更改到",
+      "tw": "提交 {1} 個檔案變更至"
+    },
+    {
+      "id": "no-hosts-in-ssh-config",
+      "pattern": "^No hosts in\\s+(.+?)\\s+yet\\.\\s*Type one above\\.$",
+      "flags": "i",
+      "sc": "在 {1} 中尚无主机，请在上方输入。",
+      "tw": "在 {1} 中尚無主機，請在上方輸入。"
+    },
+    {
+      "id": "attackers-steal-info",
+      "pattern": "^Attackers might be trying to steal your information from\\s+(.+?)\\s+\\(for example,\\s*passwords,\\s*messages,\\s*or credit cards\\)\\.$",
+      "flags": "i",
+      "sc": "攻击者可能正尝试从 {1} 窃取您的信息（例如密码、消息或信用卡）。",
+      "tw": "攻擊者可能正嘗試從 {1} 竊取您的資訊（例如密碼、訊息或信用卡）。"
+    },
+    {
+      "id": "web-search-prioritized-results",
+      "pattern": "^Web search prioritized results from\\s+(.+?)\\.\\s*The LLM decided that this would yield the best results\\.\\s*If this is not desired,\\s*you can simply tell the agent to search without a domain filter\\.$",
+      "flags": "i",
+      "sc": "网页搜索已优先展示来自 {1} 的结果。大语言模型判断这样能获得最佳效果；如果不希望如此，直接让智能体不使用域名筛选进行搜索即可。",
+      "tw": "網頁搜尋已優先顯示來自 {1} 的結果。大語言模型判斷這樣能獲得最佳效果；若不需要，只要告訴代理不要套用網域篩選條件即可。"
+    },
+    {
+      "id": "ai-studio-imported-flat",
+      "pattern": "^Successfully imported project:\\s*(.+?)\\s+from AI Studio$",
+      "flags": "i",
+      "sc": "已成功从 AI Studio 导入项目：{1}",
+      "tw": "已成功從 AI Studio 匯入專案：{1}"
+    },
+    {
+      "id": "finish-signing-in-browser",
+      "pattern": "^Finish signing in to\\s+(.+?)\\s+in your browser\\.?$",
+      "flags": "i",
+      "sc": "请在浏览器中完成登录 {1}。",
+      "tw": "請在瀏覽器中完成登入 {1}。"
     }
   ],
   "attrDynamicRules": [
@@ -1903,6 +1994,13 @@
       "flags": "i",
       "sc": "取消信任 {1}",
       "tw": "取消信任 {1}"
+    },
+    {
+      "id": "attr-placeholder-eg",
+      "pattern": "^e\\.g\\.,?\\s+(.+)$",
+      "flags": "i",
+      "sc": "例如：{1}",
+      "tw": "例如：{1}"
     }
   ]
 }

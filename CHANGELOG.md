@@ -1,5 +1,13 @@
 # 更新紀錄
 
+## 3.10.1 — 2026-12-06
+
+### v2.38.0 分段 JSX、API 金鑰超連結與動態佔位符補強
+
+- **API 金鑰與儲備重設分段修復**：於 `src/preload_runtime.js` 新增 `[data-testid="api-keys-section"]` 與 `aistudio.google.com/apikey` 上下文規則，完整翻譯分割在超連結元件兩側的 `Add [your Google AI Studio key] to use Gemini models at API pricing for chats on this computer.`（同時修正 `[data-testid="api-keys-status-badge"]` 的 `Active` 顯示為「已啟用」）；於 `rules/runtime_rules.json` 新增 `^Saved Gemini API key ending in (.+)$`，修正後半句殘留 `ending in ...` 的問題，並在 `dicts/` 與 `dicts_tw/` 補齊 `Enter API key`、`API key saved.`／`reset.`／`deleted.` 與 `Failed to save API key. Please try again.`。另補齊 `banked-resets-count` 分離節點 `2 available`、儲備重設資格提示、到期倒數（`· Expires ... (Nd left)`）與兌換通知動態規則。
+- **系統設定權限指引與全 UI 分段 JSX 掃描補全**：依據實機 `v2.38.0` `main.js` 全面掃描 React 分段子節點，補齊電腦操控「系統設定」權限操作四種分支引導與 `needs ... to use your computer.`、外部連結確認（`Always open ... links without asking`）、按鍵提示（`Hold <kbd>...</kbd> to upload / to add to Agent`）、遠端控制啟用提示、iframe 內嵌受限提示、刪除 MCP／技能彈窗、還原快照指引、AI Studio 專案匯入、帳戶切換提示、Git 提交檔案變更、SSH 設定無主機提示、MCP 瀏覽器登入提示與 `Start Best-of-N` 等分段文案，並在 `attrDynamicRules` 新增 `e.g., ...` 佔位符規則（如 `e.g., example.com`）。
+- **測試與打包驗證**：於 `test/ui238.test.js` 新增繁簡雙語 `v3.10.1` 分段 JSX、佔位符與嚴格隔離測試，並同步提升純翻譯包最低相容引擎版本至 `3.10.1`。
+
 ## 3.10.0 — 2026-12-06
 
 ### Antigravity v2.38.0 全介面適配與原生電腦操控補丁
