@@ -33,6 +33,8 @@ const {
     patchComputerHudJs,
     patchComputerHudStateJs,
     patchComputerHudAgentsJs,
+    patchComputerTrayJs,
+    patchComputerDesktopTrayControllerJs,
     patchRemoteTextJs,
     REMOTE_TEXT_TABLES
 } = require('./src/main_patches');
@@ -1329,6 +1331,8 @@ function install20(resourcesDir, noKill = false, staging = false, options = {}) 
             ['dist/computer/hud.js', content => patchComputerHudJs(content, USE_TW)],
             ['dist/computer/hudState.js', content => patchComputerHudStateJs(content, USE_TW)],
             ['dist/computer/hudAgents.js', content => patchComputerHudAgentsJs(content, USE_TW)],
+            ['dist/computer/computerTray.js', content => patchComputerTrayJs(content, USE_TW)],
+            ['dist/computer/desktopTrayController.js', content => patchComputerDesktopTrayControllerJs(content, USE_TW)],
             ...Object.keys(REMOTE_TEXT_TABLES).map(relPath => [relPath, content => patchRemoteTextJs(relPath, content, USE_TW)])
         ]);
 
@@ -1642,7 +1646,8 @@ function main() {
                 const exePath = path.join(installDir, 'Antigravity.exe');
                 const child = child_process.spawn(exePath, [], {
                     detached: true,
-                    stdio: 'ignore'
+                    stdio: 'ignore',
+                    cwd: installDir
                 });
                 child.unref();
                 console.log("[启动] 客户端启动成功！");

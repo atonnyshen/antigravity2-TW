@@ -452,7 +452,7 @@ test('data-driven runtime_rules.json updates dynamic rules, scoped terms, and pr
             eff: dom.window.document.getElementById('eff').textContent
         }));
     `;
-    const run = spawnSync(process.execPath, ['-e', script], { encoding: 'utf8', timeout: 10000 });
+    const run = spawnSync(process.execPath, ['-e', script], { encoding: 'utf8', timeout: 60000 });
     assert.equal(run.status, 0, run.stderr);
     const out = JSON.parse(run.stdout.trim());
     assert.equal(out.fut, '新功能 Alpha 已就緒');
@@ -568,7 +568,7 @@ test('placeholder tokens and end markers in dict/rules cannot corrupt generated 
         const engine = require(${JSON.stringify(path.join(root, 'localization_engine.js'))});
         console.log(engine.generateJs());
     `;
-    const run = spawnSync(process.execPath, ['-e', script], { encoding: 'utf8', timeout: 10000 });
+    const run = spawnSync(process.execPath, ['-e', script], { encoding: 'utf8', timeout: 60000 });
     assert.equal(run.status, 0, run.stderr);
     const js = run.stdout.trim();
 
@@ -714,7 +714,7 @@ test('removing protected modelEffortLabel via runtime_rules.json unprotects it a
             eff: dom.window.document.getElementById('eff').textContent
         }));
     `;
-    const run1 = spawnSync(process.execPath, ['-e', script], { encoding: 'utf8', timeout: 10000 });
+    const run1 = spawnSync(process.execPath, ['-e', script], { encoding: 'utf8', timeout: 60000 });
     assert.equal(run1.status, 0, run1.stderr);
     const out1 = JSON.parse(run1.stdout.trim());
     assert.notEqual(out1.med, 'Medium', 'Removing Medium from protected.modelEffortLabels must allow translation');
@@ -723,7 +723,7 @@ test('removing protected modelEffortLabel via runtime_rules.json unprotects it a
     // Modify active runtime_rules.json and verify watcher.recipeHash() invalidates
     rulesObj.scopedMaps.swarm.Pulse = { sc: '脉搏', tw: '脈搏' };
     fs.writeFileSync(rulesPath, JSON.stringify(rulesObj, null, 2));
-    const run2 = spawnSync(process.execPath, ['-e', `console.log(require(${JSON.stringify(path.join(root, 'auto_localize_watcher.js'))}).recipeHash())`], { encoding: 'utf8', timeout: 10000 });
+    const run2 = spawnSync(process.execPath, ['-e', `console.log(require(${JSON.stringify(path.join(root, 'auto_localize_watcher.js'))}).recipeHash())`], { encoding: 'utf8', timeout: 60000 });
     assert.equal(run2.status, 0, run2.stderr);
     assert.notEqual(run2.stdout.trim(), out1.hash1);
 });

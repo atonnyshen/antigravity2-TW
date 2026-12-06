@@ -3,14 +3,15 @@
  * 统一多功能诊断开发套件
  * 
  * 用法:
- *   node scripts/dev_tool.js port                          # 查看当前 language_server 进程 PID、端口与 CSRF 令牌
- *   node scripts/dev_tool.js search <keyword>              # 在当前运行的 live main.js 中搜索关键字
- *   node scripts/dev_tool.js slice <pos> [len]             # 查看 live main.js 指定位置的代码片段
- *   node scripts/dev_tool.js dump-mcp [--update-baseline]  # 导出全量官方 MCP 目录，并与 Git 基准进行增量差分对比
- *   node scripts/dev_tool.js scan-ui [--update-baseline]   # 扫描全量界面与悬浮提示词条，并与版本基准及汉化词典进行 Diff 对比
+ *   node scripts/dev_tool.js port                                  # 檢查目前 language_server 程序 PID、連接埠與 CSRF 權杖
+ *   node scripts/dev_tool.js search <keyword>                      # 在目前執行的 live main.js 中搜尋關鍵字
+ *   node scripts/dev_tool.js slice <pos> [len]                     # 檢視 live main.js 指定位置的程式碼片段
+ *   node scripts/dev_tool.js scan-marketplace [--update-baseline]  # 掃描本機外掛程式/MCP 市集快取，並與基準及字典比對
+ *   node scripts/dev_tool.js scan-ui [--update-baseline]           # 掃描全量介面與懸浮提示詞條，並與版本基準及字典比對
  */
 
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const https = require('https');
 const child_process = require('child_process');
@@ -42,7 +43,28 @@ function getLanguageServerCandidates() {
                     );
                     ports = netOut.trim().split(/\r?\n/).map(p => parseInt(p.trim(), 10)).filter(p => Number.isInteger(p) && p > 0);
                 } catch (portErr) {
-                    console.warn(`[!] 查询进程 ${pid} 监听端口失败: ${portErr.message}`);
+                    let fallbackOk = false;
+                    if (process.platform === 'linux') {
+                        try {
+                            const ssOut = child_process.execSync('ss -H -ltnp', { encoding: 'utf-8', stdio: 'pipe', timeout: 5000 });
+                            const pidToken = `pid=${pid},`;
+                            const pidTokenEnd = `pid=${pid})`;
+                            for (const ssLine of ssOut.split(/\r?\n/)) {
+                                if (!ssLine.includes(pidToken) && !ssLine.includes(pidTokenEnd)) continue;
+                                const cols = ssLine.trim().split(/\s+/);
+                                const localAddr = cols[3] || '';
+                                const portMatch = localAddr.match(/:(\d+)$/);
+                                if (portMatch) {
+                                    const portNum = parseInt(portMatch[1], 10);
+                                    if (Number.isInteger(portNum) && portNum > 0 && !ports.includes(portNum)) ports.push(portNum);
+                                }
+                            }
+                            fallbackOk = true;
+                        } catch (_ssErr) {}
+                    }
+                    if (!fallbackOk) {
+                        console.warn(`[!] 查詢程序 ${pid} 監聽連接埠失敗: ${portErr.message}`);
+                    }
                 }
                 candidates.push({ pid, csrfToken, ports, cmd });
             }
@@ -65,7 +87,28 @@ function getLanguageServerCandidates() {
                         if (Number.isInteger(portNum) && portNum > 0 && !ports.includes(portNum)) ports.push(portNum);
                     }
                 } catch (portErr) {
-                    console.warn(`[!] 查询进程 ${pid} 监听端口失败: ${portErr.message}`);
+                    let fallbackOk = false;
+                    if (process.platform === 'linux') {
+                        try {
+                            const ssOut = child_process.execSync('ss -H -ltnp', { encoding: 'utf-8', stdio: 'pipe', timeout: 5000 });
+                            const pidToken = `pid=${pid},`;
+                            const pidTokenEnd = `pid=${pid})`;
+                            for (const ssLine of ssOut.split(/\r?\n/)) {
+                                if (!ssLine.includes(pidToken) && !ssLine.includes(pidTokenEnd)) continue;
+                                const cols = ssLine.trim().split(/\s+/);
+                                const localAddr = cols[3] || '';
+                                const portMatch = localAddr.match(/:(\d+)$/);
+                                if (portMatch) {
+                                    const portNum = parseInt(portMatch[1], 10);
+                                    if (Number.isInteger(portNum) && portNum > 0 && !ports.includes(portNum)) ports.push(portNum);
+                                }
+                            }
+                            fallbackOk = true;
+                        } catch (_ssErr) {}
+                    }
+                    if (!fallbackOk) {
+                        console.warn(`[!] 查詢程序 ${pid} 監聽連接埠失敗: ${portErr.message}`);
+                    }
                 }
                 candidates.push({ pid, csrfToken, ports, cmd });
             }
@@ -270,112 +313,139 @@ async function cmdSlice(startPos, length = 500) {
     console.log(js.slice(start, start + len));
 }
 
-async function cmdDumpMcp(args = []) {
-    const active = await requireActiveServer({ requireCsrf: true });
-    if (!active) return;
-    const { info, httpsPort } = active;
+function getMarketplaceCacheRoot() {
+    return path.join(os.homedir(), '.gemini', 'antigravity', 'cache', 'marketplaces');
+}
+
+async function cmdScanMarketplace(args = []) {
     const updateBaseline = args.includes('--update-baseline');
-
-    console.log(`[*] 正在通过 Connect-Web RPC 向 https://127.0.0.1:${httpsPort} 请求 MCP 目录...`);
-    const data = await postJsonRpc(
-        `https://127.0.0.1:${httpsPort}/exa.language_server_pb.LanguageServerService/GetAvailableCascadePlugins`,
-        info.csrfToken,
-        { os: process.platform === 'win32' ? 'windows' : (process.platform === 'darwin' ? 'darwin' : 'linux'), searchQuery: '' }
-    );
-    if (!data || typeof data !== 'object' || !Array.isArray(data.plugins)) {
-        throw new Error('GetAvailableCascadePlugins 返回了非预期的响应结构');
+    const mpRoot = getMarketplaceCacheRoot();
+    if (!fs.existsSync(mpRoot)) {
+        console.error(`[!] 找不到本機外掛程式市集快取目錄：${mpRoot}（請先啟動 Antigravity 並開啟一次市集）`);
+        process.exitCode = 1;
+        return;
     }
-    const plugins = data.plugins;
 
-    console.log(`[√] 成功从客户端拉取到 ${plugins.length} 个官方 MCP 服务器！`);
+    const entries = [];
+    const marketplaces = fs.readdirSync(mpRoot, { withFileTypes: true })
+        .filter(d => d.isDirectory())
+        .map(d => d.name)
+        .sort();
 
-    // 1. 写入本地 scratch 缓存
-    const scratchDir = path.join(__dirname, '..', 'scratch');
-    fs.mkdirSync(scratchDir, { recursive: true });
-    const outPath = path.join(scratchDir, 'mcp_catalog_official_raw.json');
-    fs.writeFileSync(outPath, JSON.stringify(plugins, null, 2), 'utf-8');
-    console.log(`[√] 本地抓包缓存已更新: ${outPath}`);
+    for (const mpName of marketplaces) {
+        const jsonPath = path.join(mpRoot, mpName, 'marketplace.json');
+        if (!fs.existsSync(jsonPath)) continue;
+        const catalog = JSON.parse(fs.readFileSync(jsonPath, 'utf8'));
+        const plugins = Array.isArray(catalog.plugins) ? catalog.plugins : [];
+        for (const p of plugins) {
+            if (!p || !p.name) continue;
+            entries.push({
+                id: `${mpName}/${p.name}`,
+                marketplace: mpName,
+                name: p.name,
+                displayName: p.displayName || p.name,
+                version: p.version || '',
+                description: normalizeUiText(p.description || '')
+            });
+        }
+    }
 
-    // 2. 与 Git 追踪的基准文件 (scripts/mcp_catalog_baseline.json) 进行增量差分对比
-    const baselinePath = path.join(__dirname, 'mcp_catalog_baseline.json');
+    entries.sort((a, b) => a.id.localeCompare(b.id));
+    if (entries.length === 0) {
+        console.error(`[!] 本機市集快取中未發現任何外掛程式項目：${mpRoot}`);
+        process.exitCode = 1;
+        return;
+    }
+
+    console.log(`[√] 已從本機快取 (${mpRoot}) 掃描 ${marketplaces.length} 個市集，共 ${entries.length} 個外掛程式/MCP 項目。`);
+
+    const baselinePath = path.join(__dirname, 'marketplace_catalog_baseline.json');
     let baselineReadFailed = false;
+    let added = [];
+    let removed = [];
+    let changed = [];
+
     if (fs.existsSync(baselinePath)) {
         try {
             const baseline = JSON.parse(fs.readFileSync(baselinePath, 'utf8'));
             if (!Array.isArray(baseline)) {
-                throw new Error('mcp_catalog_baseline.json 必须为 JSON 数组');
+                throw new Error('marketplace_catalog_baseline.json 必須為 JSON 陣列');
             }
-            const baselineIds = new Set(baseline.map(b => b.id));
-            const pluginIds = new Set(plugins.map(p => p.id));
+            const baseMap = new Map(baseline.map(b => [b.id, b]));
+            const curMap = new Map(entries.map(e => [e.id, e]));
 
-            const added = plugins.filter(p => !baselineIds.has(p.id));
-            const removed = baseline.filter(b => !pluginIds.has(b.id));
+            added = entries.filter(e => !baseMap.has(e.id));
+            removed = baseline.filter(b => !curMap.has(b.id));
+            changed = entries.filter(e => {
+                const prev = baseMap.get(e.id);
+                return prev && normalizeUiText(prev.description || '') !== e.description;
+            });
 
-            console.log('\n------------------ 基准对比 (Diff 分析) ------------------');
-            console.log(`当前拉取数: ${plugins.length} | Git 基准数: ${baseline.length}`);
-
-            if (added.length === 0 && removed.length === 0) {
-                console.log('[√] 与 Git 追踪的基准文件完全一致，未发现任何增删变动！');
+            console.log('\n------------------ 外掛程式/MCP 市集增量對比 ------------------');
+            console.log(`目前項目數：${entries.length} | Git 基準數：${baseline.length}`);
+            if (added.length === 0 && removed.length === 0 && changed.length === 0) {
+                console.log('[√] 與基準清單完全一致，未發現新增、下線或描述變更！');
             } else {
-                if (added.length > 0) {
-                    console.log(`\n[+] 发现 ${added.length} 个新增 MCP 服务器:`);
-                    for (const item of added) {
-                        console.log(`    + [${item.id}] ${item.title}`);
-                    }
-                }
-                if (removed.length > 0) {
-                    console.log(`\n[-] 发现 ${removed.length} 个已下线/移除 MCP 服务器:`);
-                    for (const item of removed) {
-                        console.log(`    - [${item.id}] ${item.title}`);
-                    }
-                }
-                const diffOutPath = path.join(scratchDir, 'mcp_catalog_diff.json');
-                fs.writeFileSync(diffOutPath, JSON.stringify({
-                    updatedAt: new Date().toISOString().slice(0, 10),
-                    baselineCount: baseline.length,
-                    currentCount: plugins.length,
-                    added,
-                    removed
-                }, null, 2), 'utf-8');
-                console.log(`[√] 增量差异清单已输出至: ${diffOutPath}`);
+                console.log(`[+] 新增：${added.length} | [~] 描述變更：${changed.length} | [-] 移除：${removed.length}`);
+                for (const item of added.slice(0, 30)) console.log(`    + [${item.id}] ${item.displayName}`);
+                for (const item of changed.slice(0, 30)) console.log(`    ~ [${item.id}] ${item.displayName}`);
+                for (const item of removed.slice(0, 30)) console.log(`    - [${item.id}] ${item.displayName}`);
             }
         } catch (e) {
             baselineReadFailed = true;
-            console.warn('[!] 读取基准文件对比失败:', e.message);
+            console.warn('[!] 讀取市集基準檔案對比失敗：', e.message);
             process.exitCode = 1;
         }
     } else {
-        console.log('[i] 未找到基准文件 scripts/mcp_catalog_baseline.json');
+        console.log('\n[i] 尚未建立市集基準檔案 (scripts/marketplace_catalog_baseline.json)。');
     }
 
-    // 3. 词典覆盖率检查（加载全部 dicts/*.json 并做归一化匹配）
     const dictsDir = path.join(__dirname, '..', 'dicts');
     const dictResult = loadDictNormalizedKeys(dictsDir);
     if (dictResult.hasError) {
         process.exitCode = 1;
     }
+
+    let untranslated = [];
     if (dictResult.exists) {
-        const missing = plugins.filter(p => p.description && !dictResult.keySet.has(normalizeUiText(p.description)));
-        console.log('\n------------------ 词典汉化覆盖率检查 ------------------');
-        if (missing.length === 0) {
-            console.log(`[√] 完美！当前全量 ${plugins.length} 个 MCP 描述均已全部收录在中文词典中！`);
+        untranslated = entries.filter(e => e.description && !dictResult.keySet.has(e.description));
+        console.log('\n------------------ 外掛程式/MCP 字典覆蓋率檢查 ------------------');
+        if (untranslated.length === 0) {
+            console.log(`[√] 完整覆蓋！目前全量 ${entries.length} 個外掛程式/MCP 描述皆已收錄於字典！`);
         } else {
-            console.log(`[!] 注意: 发现 ${missing.length} 项 MCP 描述尚未在词典中找到翻译:`);
-            for (const m of missing) {
-                console.log(`    * [${m.id}] ${m.title}`);
+            console.log(`[!] 發現 ${untranslated.length} 項外掛程式/MCP 描述尚未在字典中找到翻譯：`);
+            for (const m of untranslated.slice(0, 40)) {
+                console.log(`    * [${m.id}] ${m.displayName}: ${m.description}`);
+            }
+            if (untranslated.length > 40) {
+                console.log(`    ... 另有 ${untranslated.length - 40} 項`);
             }
         }
     }
 
-    // 4. 更新基准文件
+    if (added.length > 0 || changed.length > 0 || removed.length > 0 || untranslated.length > 0) {
+        const scratchDir = path.join(__dirname, '..', 'scratch');
+        fs.mkdirSync(scratchDir, { recursive: true });
+        const diffOutPath = path.join(scratchDir, 'marketplace_catalog_diff.json');
+        fs.writeFileSync(diffOutPath, JSON.stringify({
+            updatedAt: new Date().toISOString().slice(0, 10),
+            total: entries.length,
+            added,
+            changed,
+            removed,
+            untranslated
+        }, null, 2), 'utf8');
+        console.log(`[√] 市集差異與未翻譯清單已輸出至：${diffOutPath}`);
+    }
+
     if (updateBaseline) {
         if (baselineReadFailed || dictResult.hasError) {
-            throw new Error('检测到基准或词典读取异常，已中止 --update-baseline 以防损坏基准文件');
+            throw new Error('偵測到基準或字典讀取異常，已中止 --update-baseline 以保留既有基準檔案');
         }
-        fs.writeFileSync(baselinePath, JSON.stringify(plugins, null, 2), 'utf-8');
-        console.log(`\n[√] 已将最新清册写入并更新 Git 基准文件: ${baselinePath}`);
+        fs.writeFileSync(baselinePath, JSON.stringify(entries, null, 2), 'utf8');
+        console.log(`\n[√] 已將目前 ${entries.length} 個外掛程式/MCP 項目寫入基準檔案：${baselinePath}`);
     } else {
-        console.log('\n提示: 如需将本次抓取的数据更新为新的 Git 基准，可加上参数: --update-baseline');
+        console.log('\n提示：翻譯完成後，可加上 --update-baseline 參數將目前市集清單儲存為新的對比基準。');
     }
 }
 
@@ -799,8 +869,8 @@ async function main() {
         case 'slice':
             await cmdSlice(args[0], args[1]);
             break;
-        case 'dump-mcp':
-            await cmdDumpMcp(args);
+        case 'scan-marketplace':
+            await cmdScanMarketplace(args);
             break;
         case 'scan-ui':
             await cmdScanUi(args);
@@ -808,12 +878,12 @@ async function main() {
         default:
             console.log('Antigravity 介面分析與診斷工具（dev_tool.js）');
             console.log('可使用以下指令：');
-            console.log('  node scripts/dev_tool.js port                          - 檢查語言伺服器 PID、連接埠與 CSRF 權杖');
-            console.log('  node scripts/dev_tool.js search <keyword>              - 在執行中的介面 main.js 搜尋關鍵字');
-            console.log('  node scripts/dev_tool.js slice <pos> [len]             - 檢視 main.js 中指定位置的程式碼片段');
-            console.log('  node scripts/dev_tool.js dump-mcp [--update-baseline]   - 匯出官方 MCP 目錄並與既有基準比對');
-            console.log('  node scripts/dev_tool.js scan-ui [--update-baseline]    - 掃描執行中的介面套件，並與基準及字典比對');
-            console.log('  node scripts/dev_tool.js scan-ui --bundle main.js --version 2.36.0 [--update-baseline] - 唯讀掃描本機靜態套件；版本須先從來源應用程式核對');
+            console.log('  node scripts/dev_tool.js port                                  - 檢查語言伺服器 PID、連接埠與 CSRF 權杖');
+            console.log('  node scripts/dev_tool.js search <keyword>                      - 在執行中的介面 main.js 搜尋關鍵字');
+            console.log('  node scripts/dev_tool.js slice <pos> [len]                     - 檢視 main.js 中指定位置的程式碼片段');
+            console.log('  node scripts/dev_tool.js scan-marketplace [--update-baseline]  - 掃描本機外掛程式/MCP 市集快取，並與基準及字典比對');
+            console.log('  node scripts/dev_tool.js scan-ui [--update-baseline]           - 掃描執行中的介面套件，並與基準及字典比對');
+            console.log('  node scripts/dev_tool.js scan-ui --bundle main.js --version 2.38.0 [--update-baseline] - 唯讀掃描本機靜態套件；版本須先從來源應用程式核對');
             break;
     }
 }
@@ -829,5 +899,6 @@ module.exports = {
     normalizeUiText,
     isNaturalUiString,
     extractUiStringsFromBundle,
-    parseScanUiOptions
+    parseScanUiOptions,
+    getMarketplaceCacheRoot
 };

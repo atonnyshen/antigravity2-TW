@@ -1,6 +1,6 @@
 # Antigravity 繁體中文套件維護與發布指南
 
-本文件說明完整套件與純翻譯包的發布方式。版本號以 `package.json` 為準；目前正式版本為 **v3.9.0**，支援 Antigravity **v2.37.0**。維護者須保留既有版本與檢查證據，使用新版本號發布修復，不移動已公開的版本標籤。
+本文件說明完整套件與純翻譯包的發布方式。版本號以 `package.json` 為準；目前正式版本為 **v3.10.0**，支援 Antigravity **v2.38.0**。維護者須保留既有版本與檢查證據，使用新版本號發布修復，不移動已公開的版本標籤。
 
 ## 一、交付內容與安全邊界
 
@@ -35,7 +35,7 @@ npm test
 靜態介面基準須來自實際版本的頁面資源，不可只改寫版本號。可以掃描正在執行的應用程式，或對已核對來源的本機 JavaScript 資源執行：
 
 ```bash
-node scripts/dev_tool.js scan-ui --bundle /path/to/main.js --version 2.37.0 --update-baseline
+node scripts/dev_tool.js scan-ui --bundle /path/to/main.js --version 2.38.0 --update-baseline
 ```
 
 掃描結果只代表該靜態資源中的字串，不代表所有帳號功能、實際畫面或第三方外掛均已人工驗收。公開基準不可包含個人路徑、權杖或帳號資料。

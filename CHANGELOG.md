@@ -1,5 +1,21 @@
 # 更新紀錄
 
+## 3.10.0 — 2026-12-06
+
+### Antigravity v2.38.0 全介面適配與原生電腦操控補丁
+
+- **v2.38.0 靜態基準與市集全量覆蓋**：以本機實裝的 Antigravity `v2.38.0` 桌面端資源重新建立介面基準（共 `3,080` 條，較 `v2.37.0` 新增 `202` 條、移除 `32` 條；保存來源檔案大小與 `SHA-256`）。新增 `dicts/page_v238.json` 與 `dicts_tw/page_v238.json`（涵蓋 API Key 設定、儲備配額重設 Banked Resets、Chrome Cookie 匯入、電腦操控應用程式權限、語音通話評分、季節裝飾切換、工作區信任及外掛面板異常狀態），並依 Live `main.js` 補齊 `Allow or block sites...`、`Couldn't save this change. Try again.`、`Never used` 與 `Resetting...` 等遺漏詞條；同步升級 `scripts/dev_tool.js` 為 `scan-marketplace`（取代舊 RPC `dump-mcp`）並建立 `scripts/marketplace_catalog_baseline.json`，將 `dicts_tw/page_mcp_knowledge.json` 的 118 項市集外掛程式與 MCP 描述全數校訂為台灣繁體中文。
+- **宣告式動態規則與元件作用域防誤譯**：於 `rules/runtime_rules.json` 新增 `v2.38.0` 動態模板（含儲備配額剩餘次數、刪除服務資料、Chrome Cookie 匯入結果、`Last used {0}`、`{0}. Click to retry.` 等），並將 `Trust {0}`／`Untrust {0}`／`Keyboard input for {0}`／`Live tab of {0}`／`Relaunch {0} for {1}` 嚴格限定於 `attrDynamicRules`，避免誤譯一般英文段落；於 `src/preload_runtime.js` 補齊 `replace-skill-modal`、`url-security-chrome-import-button`、`banked-reset-*`、`computer-confirmation-crop`（含確認欄位標籤與 `Action` 動作動詞、`not available` 與縮圖 `alt`）、接管與待授權引導句（`Open ... to approve or take over.`），以及 `Accurate`、`Always`、`Hidden`、`Import`、`Location`、`Queued`、`Trust`/`Untrust` 的元件作用域限定與反例測試。
+- **原生 Electron 選單列與系統通知補丁**：於 `src/main_patches.js` 與 `localization_engine.js` 新增 `dist/computer/computerTray.js` 與 `dist/computer/desktopTrayController.js` 補丁，將系統通知（「有代理需要您確認／您的權限」）與選單列電腦操控狀態（「需要確認」「需要權限」「已由您接管」「工作中」「在 Hub 中檢閱」「拒絕並停止」「停止所有代理」）完整在地化，並針對真實 `v2.38.0` `app.asar.bak` 驗證既有與新增全部注入點。
+
+### 上游穩定性合併與跨平台回歸驗證
+
+- **Windows 重新啟動工作目錄修復（整合上游 `e10e50d`）**：`localization_engine.js` 在 Windows 自動重啟 `Antigravity.exe` 時顯式設定 `cwd: installDir`，避免用戶端繼承安裝器資料夾鎖定導致無法移除暫存包；同步於 `test/installer_regressions.test.js` 新增回歸測試並通過 `node --test test/ui238.test.js` 等全量測試套件。
+
+### 升級方式
+
+**請下載本版 GitHub 發布頁的 Source code (zip)，完整解壓縮後重新執行安裝器並同步背景守護。** 本版包含 `localization_engine.js`、`src/main_patches.js` 與執行期規則引擎更新，純翻譯資料包無法單獨升級引擎程式碼。完成後請完整結束並重新啟動 Antigravity 以載入新版套件。
+
 ## 3.9.0 — 2026-12-02
 
 ### Antigravity v2.37.0 介面適配與作用域隔離最佳化

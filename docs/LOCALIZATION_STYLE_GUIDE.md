@@ -1,6 +1,6 @@
 # Antigravity 繁體中文在地化文字規範與體例指南 (Localization Style Guide)
 
-> **版本**：v3.9.0（支援 Antigravity v2.37.0；靜態介面掃描基準為同版本的 2,910 個字串；純翻譯包 `schemaVersion: 2`）
+> **版本**：v3.10.0（支援 Antigravity v2.38.0；靜態介面掃描基準為同版本的 3,080 個字串；純翻譯包 `schemaVersion: 2`）
 >
 > **維護依據**：Antigravity 繁體中文翻譯規範、L0 中文輸出底線層、老編輯統一出版體例、Jserv《[資訊科技詞彙翻譯](https://hackmd.io/@sysprog/it-vocabulary)》（僅採 Domain Profile 資工分艙與四項跨領域方法論，不擴散至非科技文本）、台灣軟體在地化業界行規（Apple / Google / Microsoft / VS Code zh-TW）  
 > **適用範圍**：所有靜態字典檔（`dicts_tw/*.json`、`dicts/*.json`）、核心執行期指令碼（`src/preload_runtime.js`、`localization_engine.js`）及自動化守護程序
@@ -276,15 +276,15 @@ Slash 指令名稱保持英文字串，但其輔助說明文字一律採用精�
 3. **封裝純翻譯資料包（Release Assets 唯一允許產物）**：
    ```bash
    node scripts/build_translation_pack.js \
-     --version 3.9.0 \
-     --min-engine 3.9.0 \
-     --max-engine 3.9.0 \
-     --output dist/antigravity2-TW-translations-v3.9.0.zip
+     --version 3.10.0 \
+     --min-engine 3.10.0 \
+     --max-engine 3.10.0 \
+     --output dist/antigravity2-TW-translations-v3.10.0.zip
    ```
    *注意*：完整發布規範與 Draft Preflight 稽核詳見 [`docs/RELEASING.md`](./RELEASING.md)，嚴禁將可執行程式碼 ZIP 上傳至 Release Assets。
 
 4. **官方資源與內容邊界驗證**：
    - 使用隔離的官方 ASAR 與資訊檔驗證重建、備份及完整性雜湊。測試替代簽署函式僅能證明簽署前狀態正確，不能視為完整 App 簽章驗證。
-   - UI 字串基準須來自同版本的實際資源；本版為 Antigravity v2.37.0 的 2,910 個靜態字串。來源雜湊可供重現，不記錄使用者路徑或權杖。
+   - UI 字串基準須來自同版本的實際資源；本版為 Antigravity v2.38.0 的 3,080 個靜態字串。來源雜湊可供重現，不記錄使用者路徑或權杖。
    - 同時測試正常介面與保護區域：外掛程式名稱、第三方 iframe、工具內容、程式碼、使用者輸入、`translate="no"` 及 Thinking Effort 標籤。提示屬性與文字內容須遵守相同邊界。
    - 真實安裝與簽章測試須另依使用者授權及安裝導引進行；日常回歸不得改寫正式 App、系統排程或使用者快取。

@@ -1279,6 +1279,55 @@ function patchRemoteTextJs(relPath, content, useTw) {
     return out;
 }
 
+const COMPUTER_TRAY_TEXT = {
+    CONFIRM_TITLE_SC: '有智能体需要您确认',
+    CONFIRM_TITLE_TW: '有代理需要您確認',
+    PERM_TITLE_SC: '有智能体需要您的权限',
+    PERM_TITLE_TW: '有代理需要您的權限',
+};
+
+function patchComputerTrayJs(content, useTw) {
+    let out = content;
+    let hits = 0;
+    const pairs = [
+        ["? 'An agent needs your confirmation'", `? '${useTw ? COMPUTER_TRAY_TEXT.CONFIRM_TITLE_TW : COMPUTER_TRAY_TEXT.CONFIRM_TITLE_SC}'`],
+        [": 'An agent needs your permission'", `: '${useTw ? COMPUTER_TRAY_TEXT.PERM_TITLE_TW : COMPUTER_TRAY_TEXT.PERM_TITLE_SC}'`]
+    ];
+    for (const [needle, repl] of pairs) {
+        if (!out.includes(needle)) continue;
+        out = out.split(needle).join(repl);
+        hits++;
+    }
+    if (hits > 0) {
+        console.log(useTw ? `[修改] 已向 dist/computer/computerTray.js 注入系統通知漢化（${hits} 處）` : `[修改] 已向 dist/computer/computerTray.js 注入系统通知汉化（${hits} 处）`);
+    }
+    return out;
+}
+
+function patchComputerDesktopTrayControllerJs(content, useTw) {
+    let out = content;
+    let hits = 0;
+    const pairs = [
+        ["needs_confirmation: 'Needs confirmation',", `needs_confirmation: '${useTw ? '需要確認' : '需要确认'}',`],
+        ["needs_permission: 'Needs permission',", `needs_permission: '${useTw ? '需要權限' : '需要权限'}',`],
+        ["in_control: \"You're in control\",", `in_control: '${useTw ? '已由您接管' : '已由您接管'}',`],
+        ["working: 'Working',", `working: '${useTw ? '工作中' : '工作中'}',`],
+        ["label: 'Review in Hub'", `label: '${useTw ? '在 Hub 中檢閱' : '在 Hub 中查看'}'`],
+        ["? 'Deny && Stop'", `? '${useTw ? '拒絕並停止' : '拒绝并停止'}'`],
+        [": 'Stop'", `: '${useTw ? '停止' : '停止'}'`],
+        ["label: 'Stop all agents'", `label: '${useTw ? '停止所有代理' : '停止所有智能体'}'`]
+    ];
+    for (const [needle, repl] of pairs) {
+        if (!out.includes(needle)) continue;
+        out = out.split(needle).join(repl);
+        hits++;
+    }
+    if (hits > 0) {
+        console.log(useTw ? `[修改] 已向 dist/computer/desktopTrayController.js 注入選單列狀態漢化（${hits} 處）` : `[修改] 已向 dist/computer/desktopTrayController.js 注入菜单栏状态汉化（${hits} 处）`);
+    }
+    return out;
+}
+
 const MAIN_PROCESS_PATCH_TARGETS = [
     'dist/main.js',
     'dist/ipcHandlers.js',
@@ -1298,6 +1347,8 @@ const MAIN_PROCESS_PATCH_TARGETS = [
     'dist/computer/hud.js',
     'dist/computer/hudState.js',
     'dist/computer/hudAgents.js',
+    'dist/computer/computerTray.js',
+    'dist/computer/desktopTrayController.js',
     ...Object.keys(REMOTE_TEXT_TABLES)
 ];
 
@@ -1326,6 +1377,8 @@ module.exports = {
     patchComputerHudJs,
     patchComputerHudStateJs,
     patchComputerHudAgentsJs,
+    patchComputerTrayJs,
+    patchComputerDesktopTrayControllerJs,
     patchRemoteTextJs,
     REMOTE_TEXT_TABLES,
     MAIN_PROCESS_PATCH_TARGETS

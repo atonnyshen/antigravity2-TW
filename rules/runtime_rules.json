@@ -1399,6 +1399,219 @@
       "flags": "i",
       "sc": "由“{1}”自动化任务管理",
       "tw": "由「{1}」自動化任務管理"
+    },
+    {
+      "id": "always-allow-delete-send",
+      "pattern": "^Always allow\\s+(.+?)\\s+\\(still asks before deleting or sending\\)$",
+      "flags": "i",
+      "sc": "始终允许 {1}（删除或发送前仍会询问）",
+      "tw": "一律允許 {1}（刪除或傳送前仍會詢問）"
+    },
+    {
+      "id": "already-turned-on-pane",
+      "pattern": "^Already turned on\\s+(.+?)\\?$",
+      "flags": "i",
+      "transforms": { "1": "lookupOrKeep" },
+      "sc": "已开启 {1}？",
+      "tw": "已開啟 {1}？"
+    },
+    {
+      "id": "never-allow-target",
+      "pattern": "^Never allow\\s+(.+)$",
+      "flags": "i",
+      "sc": "从不允许 {1}",
+      "tw": "永不允許 {1}"
+    },
+    {
+      "id": "permission-for-target",
+      "pattern": "^Permission for\\s+(.+)$",
+      "flags": "i",
+      "sc": "{1} 的权限",
+      "tw": "{1} 的權限"
+    },
+    {
+      "id": "changes-effect-restarting",
+      "pattern": "^Changes take effect after restarting\\s+(.+?)\\.?$",
+      "flags": "i",
+      "sc": "更改将在重启 {1} 后生效。",
+      "tw": "變更將在重新啟動 {1} 後生效。"
+    },
+    {
+      "id": "clone-from-target",
+      "pattern": "^Clone from\\s+(.+)$",
+      "flags": "i",
+      "sc": "从 {1} 克隆",
+      "tw": "從 {1} 複製"
+    },
+    {
+      "id": "controls-permissions-surface",
+      "pattern": "^Controls permissions for\\s+(.+?)\\s+conversations\\.?$",
+      "flags": "i",
+      "sc": "控制 {1} 会话的权限。",
+      "tw": "控制 {1} 對話的權限。"
+    },
+    {
+      "id": "delete-all-data-question",
+      "pattern": "^Delete [Aa]ll\\s+(.+?)\\s+[Dd]ata\\?$",
+      "flags": "i",
+      "sc": "删除所有 {1} 数据？",
+      "tw": "刪除所有 {1} 資料？"
+    },
+    {
+      "id": "delete-all-data-label",
+      "pattern": "^Delete [Aa]ll\\s+(.+?)\\s+[Dd]ata$",
+      "flags": "i",
+      "sc": "删除所有 {1} 数据",
+      "tw": "刪除所有 {1} 資料"
+    },
+    {
+      "id": "permanently-delete-surface-data",
+      "pattern": "^Permanently delete your\\s+(.+?)\\s+conversations,\\s*projects,\\s*scheduled tasks,\\s*connected plugins and settings\\.\\s*Data in the desktop app and your Google account are not affected\\.?$",
+      "flags": "i",
+      "sc": "永久删除您的 {1} 会话、项目、定时任务、已连接插件和设置。桌面应用和您的 Google 账户中的数据不受影响。",
+      "tw": "永久刪除您的 {1} 對話、專案、排程任務、已連結外掛程式與設定。桌面應用程式與您的 Google 帳戶中的資料不受影響。"
+    },
+    {
+      "id": "permanently-delete-all-surface-long",
+      "pattern": "^This permanently deletes all of your\\s+(.+?)\\s+conversations,\\s*projects,\\s*scheduled tasks,\\s*connected plugins and settings,\\s*and stops any running\\s+(.+?)\\.\\s*It can't be undone\\.\\s*Data in the desktop app and your Google account are not affected,\\s*and you can keep using\\s+(.+?)\\s+afterwards\\.?$",
+      "flags": "i",
+      "sc": "这将永久删除您的所有 {1} 会话、项目、定时任务、已连接插件和设置，并停止所有正在运行的 {2}。此操作无法撤销。桌面应用和您的 Google 账户中的数据不受影响，此后您仍可继续使用 {3}。",
+      "tw": "這將永久刪除您的所有 {1} 對話、專案、排程任務、已連結外掛程式與設定，並停止所有執行中的 {2}。此操作無法復原。桌面應用程式與您的 Google 帳戶中的資料不受影響，之後您仍可繼續使用 {3}。"
+    },
+    {
+      "id": "enter-field-oauth",
+      "pattern": "^Enter your\\s+(.+?)\\s+to continue to OAuth sign-in\\.?$",
+      "flags": "i",
+      "sc": "请输入您的 {1} 以继续 OAuth 登录。",
+      "tw": "請輸入您的 {1} 以繼續 OAuth 登入。"
+    },
+    {
+      "id": "connection-expired-reconnect",
+      "pattern": "^Your connection expired\\.\\s*Enter your\\s+(.+?)\\s+to reconnect\\.?$",
+      "flags": "i",
+      "sc": "您的连接已过期。请输入您的 {1} 以重新连接。",
+      "tw": "您的連線已過期。請輸入您的 {1} 以重新連線。"
+    },
+    {
+      "id": "enter-field-connect-account",
+      "pattern": "^Enter your\\s+(.+?)\\s+to connect an account\\.?$",
+      "flags": "i",
+      "sc": "请输入您的 {1} 以连接账户。",
+      "tw": "請輸入您的 {1} 以連結帳戶。"
+    },
+    {
+      "id": "failed-create-kind-project",
+      "pattern": "^Failed to create\\s+(.+?)\\s+project$",
+      "flags": "i",
+      "sc": "创建 {1} 项目失败",
+      "tw": "建立 {1} 專案失敗"
+    },
+    {
+      "id": "location-colon",
+      "pattern": "^Location:\\s*(.+)$",
+      "flags": "i",
+      "sc": "位置：{1}",
+      "tw": "位置：{1}"
+    },
+    {
+      "id": "sign-in-to-app-surface",
+      "pattern": "^Sign in to\\s+(.+?)\\s+\\((.+)\\)$",
+      "flags": "i",
+      "transforms": { "2": "lookupOrKeep" },
+      "sc": "登录 {1} ({2})",
+      "tw": "登入 {1} ({2})"
+    },
+    {
+      "id": "trust-folders-in-project",
+      "pattern": "^Trust folders in\\s+(.+?)\\?$",
+      "flags": "i",
+      "sc": "信任 {1} 中的文件夹？",
+      "tw": "信任 {1} 中的資料夾？"
+    },
+    {
+      "id": "uploaded-to-remote",
+      "pattern": "^(.+?)\\s+uploaded to Remote$",
+      "flags": "i",
+      "sc": "{1} 已上传到远程",
+      "tw": "{1} 已上傳至遠端"
+    },
+    {
+      "id": "verified-by-app",
+      "pattern": "^Verified by\\s+(.+)$",
+      "flags": "i",
+      "sc": "已由 {1} 验证",
+      "tw": "已由 {1} 驗證"
+    },
+    {
+      "id": "import-cookies-chrome-profile",
+      "pattern": "^Import cookies from Chrome\\s*\\((.+)\\)$",
+      "flags": "i",
+      "sc": "从 Chrome 导入 Cookie ({1})",
+      "tw": "從 Chrome 匯入 Cookie ({1})"
+    },
+    {
+      "id": "imported-n-cookies-reloaded",
+      "pattern": "^Imported\\s+(\\d+)\\s+cookies?\\s+from\\s+(.+?)\\s+and reloaded\\s+(.+?)\\.?$",
+      "flags": "i",
+      "sc": "已从 {2} 导入 {1} 个 Cookie 并重新加载 {3}。",
+      "tw": "已從 {2} 匯入 {1} 個 Cookie 並重新載入 {3}。"
+    },
+    {
+      "id": "no-cookies-found-chrome",
+      "pattern": "^No cookies found for\\s+(.+?)\\s+in Chrome\\.?$",
+      "flags": "i",
+      "sc": "在 Chrome 中未找到 {1} 的 Cookie。",
+      "tw": "在 Chrome 中找不到 {1} 的 Cookie。"
+    },
+    {
+      "id": "last-used-at",
+      "pattern": "^Last used\\s+(.+)$",
+      "flags": "i",
+      "sc": "上次使用：{1}",
+      "tw": "上次使用：{1}"
+    },
+    {
+      "id": "error-click-to-retry",
+      "pattern": "^(.+?)\\.\\s*Click to retry\\.?$",
+      "flags": "i",
+      "transforms": { "1": "lookupOrKeep" },
+      "sc": "{1}。点击重试。",
+      "tw": "{1}。按一下重試。"
+    },
+    {
+      "id": "n-banked-resets-available",
+      "pattern": "^(\\d+)\\s+banked resets?\\s+available$",
+      "flags": "i",
+      "sc": "{1} 次可用储备重置",
+      "tw": "{1} 次可用儲備重設"
+    },
+    {
+      "id": "n-banked-resets",
+      "pattern": "^(\\d+)\\s+banked resets?$",
+      "flags": "i",
+      "sc": "{1} 次储备重置",
+      "tw": "{1} 次儲備重設"
+    },
+    {
+      "id": "use-banked-reset-left",
+      "pattern": "^Use banked reset\\s*\\((\\d+)\\s+left\\)$",
+      "flags": "i",
+      "sc": "使用储备重置（剩余 {1} 次）",
+      "tw": "使用儲備重設（剩餘 {1} 次）"
+    },
+    {
+      "id": "youre-in-control-finish-in",
+      "pattern": "^You're in control\\s*[—–-]\\s*the agent has stopped\\.\\s*Finish in\\s+(.+?),\\s*then message the agent if you want it to continue\\.?$",
+      "flags": "i",
+      "sc": "已由您接管 — 智能体已停止。请在 {1} 中完成操作，如需智能体继续请向其发送消息。",
+      "tw": "已由您接管 — 代理已停止。請在 {1} 中完成操作，如需代理繼續請傳送訊息給它。"
+    },
+    {
+      "id": "open-app-approve-takeover",
+      "pattern": "^Open\\s+(.+?)\\s+to approve or take over\\.?$",
+      "flags": "i",
+      "sc": "请打开 {1} 以批准或接管。",
+      "tw": "請開啟 {1} 以核准或接管。"
     }
   ],
   "attrDynamicRules": [
@@ -1648,6 +1861,48 @@
       "transforms": { "1": "lookupOrKeep" },
       "sc": "显示 {1}",
       "tw": "顯示 {1}"
+    },
+    {
+      "id": "attr-keyboard-input-for",
+      "pattern": "^Keyboard input for\\s+(.+)$",
+      "flags": "i",
+      "sc": "{1} 的键盘输入",
+      "tw": "{1} 的鍵盤輸入"
+    },
+    {
+      "id": "attr-live-tab-of",
+      "pattern": "^Live tab of\\s+(.+)$",
+      "flags": "i",
+      "sc": "{1} 的实时标签页",
+      "tw": "{1} 的即時分頁"
+    },
+    {
+      "id": "attr-relaunch-app-for-target",
+      "pattern": "^Relaunch\\s+(.+?)\\s+for\\s+(.+)$",
+      "flags": "i",
+      "sc": "为 {2} 重新启动 {1}",
+      "tw": "為 {2} 重新啟動 {1}"
+    },
+    {
+      "id": "attr-upload-to-remote",
+      "pattern": "^Upload\\s+(.+?)\\s+to Remote$",
+      "flags": "i",
+      "sc": "将 {1} 上传到远程",
+      "tw": "將 {1} 上傳至遠端"
+    },
+    {
+      "id": "attr-trust-folder",
+      "pattern": "^Trust\\s+(.+)$",
+      "flags": "i",
+      "sc": "信任 {1}",
+      "tw": "信任 {1}"
+    },
+    {
+      "id": "attr-untrust-folder",
+      "pattern": "^Untrust\\s+(.+)$",
+      "flags": "i",
+      "sc": "取消信任 {1}",
+      "tw": "取消信任 {1}"
     }
   ]
 }

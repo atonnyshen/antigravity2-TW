@@ -2456,6 +2456,159 @@
                 return sZh + (USE_TW ? '設定' : '设置');
             });
         }
+        // v2.38.0 新增分段 JSX 與元件作用域限定（技能取代、Chrome Cookie、儲備重設、電腦操控授權、工作區信任、通話評分與排隊膠囊）
+        if (p.closest?.('[data-testid="replace-skill-modal"]')) {
+            if (valNorm === 'A personal skill named') return USE_TW ? '名為 ' : '名为 ';
+            if (valNorm === 'already exists. Replace it with the selected folder?') {
+                return USE_TW ? ' 的個人技能已存在。是否使用所選資料夾加以取代？' : ' 的个人技能已存在。是否使用所选文件夹将其替换？';
+            }
+        }
+        if (valNorm === "Always isn't offered for" && /reach your messages, files or the web/i.test(pText)) {
+            return USE_TW ? '無法為 ' : '无法为 ';
+        }
+        if (/^:\s*it can reach your messages,\s*files or the web\.?$/i.test(valNorm) && /Always isn't offered for|无法为|無法為/.test(pText)) {
+            return USE_TW ? ' 提供「一律允許」：它可以存取您的訊息、檔案或網頁。' : ' 提供“始终允许”：它可以访问您的消息、文件或网页。';
+        }
+        if (valNorm === 'Already turned on' && p.parentElement?.querySelector?.('[data-testid="computer-permissions-relaunch-hint"]')) {
+            return USE_TW ? '已開啟 ' : '已开启 ';
+        }
+        if (valNorm === '?' && /Already turned on|已開啟|已开启/.test(pText) && p.parentElement?.querySelector?.('[data-testid="computer-permissions-relaunch-hint"]')) {
+            return '？';
+        }
+        if (pText.includes('chrome://inspect/#remote-debugging')) {
+            if (valNorm === 'Chrome blocked cookie access while running. Open') {
+                return USE_TW ? 'Chrome 在執行期間封鎖了 Cookie 存取。請在 Chrome 中開啟 ' : 'Chrome 在运行时阻止了 Cookie 访问。请在 Chrome 中打开 ';
+            }
+            if (valNorm === 'in Chrome, turn on remote debugging, then try again.') {
+                return USE_TW ? '，開啟遠端偵錯，然後重試。' : '，开启远程调试，然后重试。';
+            }
+        }
+        if (valNorm === 'Import cookies from Chrome (' && p.closest?.('[data-testid="url-security-chrome-import-button"]')) {
+            return USE_TW ? '從 Chrome 匯入 Cookie (' : '从 Chrome 导入 Cookie (';
+        }
+        if (/edits here update the single shared list|此处的编辑将更新唯一的共享列表|此處的編輯會更新唯一的共用清單/i.test(pText)) {
+            if (valNorm === 'Opened from') return USE_TW ? '開啟自 ' : '打开自 ';
+            if (/^[—–-]\s*edits here update the single shared list\.?$/i.test(valNorm)) {
+                return USE_TW ? ' — 此處的編輯會更新唯一的共用清單。' : ' — 此处的编辑将更新唯一的共享列表。';
+            }
+        }
+        if (valNorm === 'This permanently deletes all of your' && /conversations, projects, scheduled tasks, connected plugins and settings/i.test(pText)) {
+            return USE_TW ? '這將永久刪除您的所有 ' : '这将永久删除您的所有 ';
+        }
+        if (/^conversations,\s*projects,\s*scheduled tasks,\s*connected plugins and settings,\s*and stops any running$/i.test(valNorm)) {
+            return USE_TW ? ' 對話、專案、排程任務、已連結外掛程式與設定，並停止所有執行中的 ' : ' 会话、项目、定时任务、已连接插件和设置，并停止所有正在运行的 ';
+        }
+        if (/^\.\s*It can't be undone\.\s*Data in the desktop app and your Google account are not affected,\s*and you can keep using$/i.test(valNorm)) {
+            return USE_TW ? '。此操作無法復原。桌面應用程式與您的 Google 帳戶中的資料不受影響，之後您仍可繼續使用 ' : '。此操作无法撤销。桌面应用和您的 Google 账户中的数据不受影响，此后您仍可继续使用 ';
+        }
+        if (valNorm === 'afterwards.' && /Data in the desktop app|桌面应用|桌面應用程式/.test(pText)) {
+            return '。';
+        }
+        if (p.closest?.('[data-testid="banked-reset-confirm-description"]')) {
+            if (valNorm === 'This will restore your') return USE_TW ? '這將把您的 ' : '这将把您的 ';
+            if (valNorm === 'back to 100% using your') return USE_TW ? ' 恢復至 100%（本次消耗您的 ' : ' 恢复至 100%（本次消耗您的 ';
+            if (valNorm === 'soonest-expiring banked reset') return USE_TW ? '最快到期的儲備重設' : '最快过期的储备重置';
+            if (valNorm === 'banked reset') return USE_TW ? '儲備重設' : '储备重置';
+            if (valNorm === 'Gemini quota reset') return USE_TW ? 'Gemini 配額重設' : 'Gemini 配额重置';
+            if (/^,\s*expires\s+(.+?)\)\.\s*You will have$/i.test(valNorm)) {
+                return valNorm.replace(/^,\s*expires\s+(.+?)\)\.\s*You will have$/i, (_, d) => (USE_TW ? '，到期日：' : '，过期时间：') + d + (USE_TW ? '）。操作後您還將剩餘 ' : '）。操作后您还将剩余 '));
+            }
+            if (/^,\s*expires\s+(.+)$/i.test(valNorm)) {
+                return valNorm.replace(/^,\s*expires\s+(.+)$/i, (_, d) => (USE_TW ? '，到期日：' : '，过期时间：') + d);
+            }
+            if (valNorm === '). You will have') return USE_TW ? '）。操作後您還將剩餘 ' : '）。操作后您还将剩余 ';
+            if (valNorm === 'no banked resets') return USE_TW ? '0 次儲備重設' : '0 次储备重置';
+            if (/^\d+\s+banked resets?$/i.test(valNorm)) {
+                return valNorm.replace(/^(\d+)\s+banked resets?$/i, (_, n) => n + (USE_TW ? ' 次儲備重設' : ' 次储备重置'));
+            }
+            if (valNorm === 'remaining afterwards.') return '。';
+        }
+        if (p.closest?.('[data-testid="banked-reset-offer-hint"]')) {
+            if (valNorm === 'You have') return USE_TW ? '您擁有 ' : '您拥有 ';
+            if (valNorm === 'You have a banked reset') return USE_TW ? '您擁有 1 次儲備重設' : '您拥有 1 次储备重置';
+            if (/^[—–-]\s*use it now to restore 100%\.?$/i.test(valNorm)) return USE_TW ? ' — 立即使用以恢復至 100%。' : ' — 立即使用以恢复至 100%。';
+        }
+        if (/message the agent if you want it to continue|向其发送消息|傳送訊息給它/i.test(pText)) {
+            if (valNorm === "You're in control — the agent has stopped. Finish in") {
+                return USE_TW ? '已由您接管 — 代理已停止。請在' : '已由您接管 — 智能体已停止。请在';
+            }
+            if (/^,\s*then message the agent if you want it to continue\.?$/i.test(valNorm)) {
+                return USE_TW ? ' 中完成操作，如需代理繼續請傳送訊息給它。' : ' 中完成操作，如需智能体继续请向其发送消息。';
+            }
+            if (valNorm === 'the app') return USE_TW ? '該應用程式' : '该应用';
+        }
+        if (/to approve or take over|以核准或接管|以批准或接管/i.test(pText)) {
+            if (valNorm === 'Open') return USE_TW ? '請開啟 ' : '请打开 ';
+            if (valNorm === 'to approve or take over.') return USE_TW ? ' 以核准或接管。' : ' 以批准或接管。';
+            if (valNorm === 'the app') return USE_TW ? '該應用程式' : '该应用';
+        }
+        if (valNorm === 'Uploading' && p.classList?.contains('truncate') && /^Uploading\s+.+(?:\.\.\.|…)$/i.test(pText.trim())) {
+            return USE_TW ? '正在上傳 ' : '正在上传 ';
+        }
+        if (p.classList?.contains('shrink-0') && p.classList?.contains('text-secondary-foreground') && p.parentElement?.classList?.contains('flex')) {
+            const d3Map = {
+                'Action': ['操作', '操作'],
+                'App': ['应用', '應用程式'],
+                'Window': ['窗口', '視窗'],
+                'Element': ['元素', '元素'],
+                'Text to type': ['输入文本', '輸入文字'],
+                'Text to send': ['发送文本', '傳送文字'],
+                'To': ['接收方', '收件者'],
+                'Site': ['网站', '網站']
+            };
+            const d3Key = valNorm.endsWith(':') ? valNorm.slice(0, -1) : valNorm;
+            const d3Suffix = valNorm.endsWith(':') ? ':' : '';
+            if (Object.prototype.hasOwnProperty.call(d3Map, d3Key) && pText.trim() === d3Key + ':') {
+                return d3Map[d3Key][USE_TW ? 1 : 0] + d3Suffix;
+            }
+        }
+        const d3Prev = p.previousElementSibling;
+        if (d3Prev?.classList?.contains('shrink-0') && d3Prev?.classList?.contains('text-secondary-foreground') && p.parentElement?.classList?.contains('flex')) {
+            const d3Label = norm(readBoundedText(d3Prev, 64, 8)).replace(/:$/, '');
+            if (/^(?:Action|操作)$/i.test(d3Label)) {
+                const actionMatch = valNorm.match(/^(Delete|Send|Purchase|Share|Sign in|Sensitive action)\s*·\s*(.+)$/i);
+                if (actionMatch) {
+                    const verbMap = {
+                        'delete': ['删除', '刪除'],
+                        'send': ['发送', '傳送'],
+                        'purchase': ['购买', '購買'],
+                        'share': ['分享', '分享'],
+                        'sign in': ['登录', '登入'],
+                        'sensitive action': ['敏感操作', '敏感操作']
+                    };
+                    const pair = verbMap[actionMatch[1].toLowerCase()];
+                    if (pair) return pair[USE_TW ? 1 : 0] + ' · ' + actionMatch[2];
+                }
+            }
+        }
+        if (valNorm === 'Verified' && p.classList?.contains('font-medium') && p.parentElement?.querySelector?.('[data-testid="computer-confirmation-crop"], .shrink-0.text-secondary-foreground')) {
+            return USE_TW ? '已驗證' : '已验证';
+        }
+        if (valNorm === 'Accurate' && p.closest?.('button')?.parentElement && /Understood me|Natural voice|Fast replies|Clear answers|回答清晰|準確理解|声音自然|聲音自然|回复迅速|回覆迅速/.test(getParentText(p.closest('button').parentElement))) {
+            return USE_TW ? '準確' : '准确';
+        }
+        if (valNorm === 'Always' && p.closest?.('[data-testid^="computer-app-policy-select-"], [role="listbox"], [role="option"], select')) {
+            const box = p.closest('[role="listbox"], select');
+            const boxTxt = box ? getParentText(box) : '';
+            if (p.closest('[data-testid^="computer-app-policy-select-"]') || /Ask|Never|询问|詢問|从不|從不/.test(boxTxt)) {
+                return USE_TW ? '一律' : '始终';
+            }
+        }
+        if (valNorm === 'Hidden' && p.parentElement && /Email|电子邮件|電子郵件/.test(getParentText(p.parentElement))) {
+            return USE_TW ? '已隱藏' : '已隐藏';
+        }
+        if (valNorm === 'Import' && p.closest?.('li[data-site]')) {
+            return USE_TW ? '匯入' : '导入';
+        }
+        if (valNorm === 'Location' && p.tagName === 'SPAN' && p.nextElementSibling?.getAttribute?.('role') === 'combobox') {
+            return '位置';
+        }
+        if (valNorm === 'Queued' && p.closest?.('[data-testid="session-delivery-chip"]')) {
+            return USE_TW ? '已排隊' : '已排队';
+        }
+        if ((valNorm === 'Trust' || valNorm === 'Untrust') && p.closest?.('[data-testid="folder-trust-btn"], [data-testid="folder-untrust-btn"], [data-testid="workspace-trust-confirm-btn"], [data-testid="workspace-trust-banner-trust-btn"]')) {
+            return valNorm === 'Trust' ? '信任' : '取消信任';
+        }
         return null;
     }
 
@@ -2695,14 +2848,19 @@
         return true;
     }
 
-    // 拆段句子裡由使用者命名的欄位（自動化、外掛名稱）：依前後片段辨認，片段可能已翻譯，也可能還是原文
-    const USER_NAME_SLOTS = [['Agents created by', 'run in a dedicated']];
-    function isFragmentNode(n, source) {
+    // 拆段句子裡由使用者命名的欄位（自動化、外掛名稱、Chrome 設定檔）：依前後片段辨認，片段可能已翻譯，也可能還是原文
+    const USER_NAME_SLOTS = [
+        ['Agents created by', 'run in a dedicated'],
+        ['Import cookies from Chrome (', ')', '从 Chrome 导入 Cookie (', '從 Chrome 匯入 Cookie (']
+    ];
+    function isFragmentNode(n, source, altSc, altTw) {
         if (!n || n === GAP_UNKNOWN || n.nodeType !== Node.TEXT_NODE || !n.nodeValue) return false;
         // 片段原文與譯文都很短：鄰居是一長段文字時不必正規化比對
         if (n.nodeValue.length > 64) return false;
         const v = norm(n.nodeValue);
         if (v === source) return true;
+        if (altSc && v === norm(altSc)) return true;
+        if (altTw && v === norm(altTw)) return true;
         const tr = map.get(source);
         return typeof tr === 'string' && v === norm(tr);
     }
@@ -2710,7 +2868,7 @@
         const prev = gapNeighbor(node, 'previousSibling').node;
         if (!prev || prev === GAP_UNKNOWN || prev.nodeType !== Node.TEXT_NODE) return false;
         const next = gapNeighbor(node, 'nextSibling').node;
-        return USER_NAME_SLOTS.some(([before, after]) => isFragmentNode(prev, before) && isFragmentNode(next, after));
+        return USER_NAME_SLOTS.some(([before, after, altSc, altTw]) => isFragmentNode(prev, before, altSc, altTw) && isFragmentNode(next, after));
     }
 
     const PLUGIN_CONTROL_LABELS = new Set([
@@ -2868,7 +3026,8 @@
         if (!node || node.nodeType !== Node.ELEMENT_NODE || typeof node.getAttribute !== 'function') return;
         const tag = node.tagName.toUpperCase();
         if (SKIP_TAGS.has(tag)) return;
-        const attrs = onlyAttrs || TRANSLATABLE_ATTRS;
+        const isCropImg = node.getAttribute('data-testid') === 'computer-confirmation-crop';
+        const attrs = onlyAttrs || (isCropImg ? [...TRANSLATABLE_ATTRS, 'alt'] : TRANSLATABLE_ATTRS);
         let hasAny = false;
         for (const attr of attrs) {
             if (node.getAttribute(attr)) {
@@ -2914,6 +3073,20 @@
                     else if (/^Replace\s+(.+)$/i.test(t)) newAttr = (USE_TW ? '取代 ' : '替换 ') + t.replace(/^Replace\s+/i, '');
                 } else if (testId.startsWith('credential-delete-') && /^Delete\s+(.+)$/i.test(t)) {
                     newAttr = (USE_TW ? '刪除 ' : '删除 ') + t.replace(/^Delete\s+/i, '');
+                } else if (testId === 'computer-confirmation-crop' && attr === 'alt') {
+                    const cropMatch = t.match(/^Screenshot of\s+(.+?)\s+in\s+(.+)$/i);
+                    if (cropMatch) {
+                        const targetDesc = /^the target$/i.test(cropMatch[1].trim()) ? (USE_TW ? '目標元素' : '目标元素') : cropMatch[1].trim();
+                        const appDesc = /^the app$/i.test(cropMatch[2].trim()) ? (USE_TW ? '該應用程式' : '该应用') : cropMatch[2].trim();
+                        newAttr = USE_TW ? (`${appDesc} 中 ${targetDesc} 的螢幕擷取畫面`) : (`${appDesc} 中 ${targetDesc} 的屏幕截图`);
+                    }
+                }
+            } else if (attr === 'alt' && node.getAttribute('data-testid') === 'computer-confirmation-crop') {
+                const cropMatch = t.match(/^Screenshot of\s+(.+?)\s+in\s+(.+)$/i);
+                if (cropMatch) {
+                    const targetDesc = /^the target$/i.test(cropMatch[1].trim()) ? (USE_TW ? '目標元素' : '目标元素') : cropMatch[1].trim();
+                    const appDesc = /^the app$/i.test(cropMatch[2].trim()) ? (USE_TW ? '該應用程式' : '该应用') : cropMatch[2].trim();
+                    newAttr = USE_TW ? (`${appDesc} 中 ${targetDesc} 的螢幕擷取畫面`) : (`${appDesc} 中 ${targetDesc} 的屏幕截图`);
                 }
             }
             if (!newAttr && attr === 'title' && t === 'Swarm' && node.classList && node.classList.contains('agy-aux-tab-title')) {
