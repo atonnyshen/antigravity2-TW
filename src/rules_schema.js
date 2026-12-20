@@ -6,6 +6,7 @@ const ALLOWED_TRANSFORMS = new Set([
     'trim',
     'zhPeriod',
     'lookupOrKeep',
+    'exactOrDynamic',
     'compactDuration',
     'englishDate',
     'usageDuration',

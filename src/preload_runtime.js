@@ -1855,6 +1855,16 @@
             const k = val.trim();
             return map.get(k) || lowerMap.get(k.toLowerCase()) || k;
         }
+        if (mode === 'exactOrDynamic') {
+            const k = val.trim();
+            if (exactDynamicDepth >= 2) return k;
+            exactDynamicDepth++;
+            try {
+                return translateExactOrDynamic(k) || k;
+            } finally {
+                exactDynamicDepth--;
+            }
+        }
         if (mode === 'compactDuration') return formatCompactDuration(val.trim());
         if (mode === 'englishDate') return formatEnglishDate(val.trim());
         if (mode === 'usageDuration') return formatUsageDuration(val.trim());
@@ -1916,6 +1926,7 @@
 
     const EXACT_DYNAMIC_CACHE = new Map();
     const MAX_EXACT_DYNAMIC_CACHE = 8000;
+    let exactDynamicDepth = 0;
 
     function exactDynamicCacheSet(key, val) {
         if (EXACT_DYNAMIC_CACHE.has(key)) {
@@ -2780,6 +2791,67 @@
         }
         if (valNorm === 'selected' && p.closest?.('[data-testid="running-selection-bar"]')) {
             return USE_TW ? ' 項已選取' : ' 项已选择';
+        }
+        // v2.39.0 / v2.40.0 分段 JSX 與作用域限定詞（皆先比對 valNorm 以維持快速路徑效能）
+        if (valNorm === 'Keep track of your current AI Credits in the') {
+            return USE_TW ? '您可以在此檢視目前的 AI 點數：' : '您可以在此查看当前的 AI 额度：';
+        }
+        if (valNorm === '.' && /Keep track of your current AI Credits|Models Tab|模型选项卡|模型分頁/i.test(pText)) {
+            return '。';
+        }
+        if (valNorm === 'Authentication' && (p.tagName === 'LEGEND' || p.closest?.('[role="dialog"], form'))) {
+            return USE_TW ? '身分驗證' : '身份验证';
+        }
+        if (valNorm === 'Dictation' && (p.tagName === 'H1' || p.tagName === 'H2' || p.tagName === 'H3' || p.closest?.('#dictation, [data-testid="settings-search-results"]'))) {
+            return USE_TW ? '語音聽寫' : '语音听写';
+        }
+        if (valNorm === 'Confirmation' && p.closest?.('[data-testid="computer-confirmation-card"]')) {
+            return USE_TW ? '確認' : '确认';
+        }
+        if (valNorm === 'Relaunch' && (p.tagName === 'BUTTON' || p.closest?.('button'))) {
+            return USE_TW ? '重新啟動' : '重新启动';
+        }
+        if (valNorm === 'Snoozed' && p.closest?.('nav, aside, [data-testid^="inbox-"], [role="region"], button, [role="menuitem"]')) {
+            return USE_TW ? '已延後' : '已延后';
+        }
+        if (valNorm === 'Tomorrow' && p.closest?.('[role="menuitem"], [role="option"], [data-testid*="snooze"], [data-testid^="conversation-row-"]')) {
+            return '明天';
+        }
+        if (valNorm === 'Unverified' && p.classList?.contains('text-warning')) {
+            return USE_TW ? '未驗證' : '未验证';
+        }
+        if (valNorm === 'Granted' && p.classList?.contains('sr-only') && p.closest?.('[data-testid^="computer-permissions-"]')) {
+            return USE_TW ? '已授權' : '已授权';
+        }
+        if (valNorm === 'Mentioned' && p.previousElementSibling?.textContent?.trim() === '@') {
+            return '提及我的';
+        }
+        if (valNorm === 'Collapse' && (p.tagName === 'BUTTON' || p.closest?.('button'))) {
+            return USE_TW ? '收合' : '收起';
+        }
+        if (valNorm === 'Member' && (
+            (p.classList?.contains('text-muted-foreground') && p.closest?.('[data-testid^="new-team-agent-"]')) ||
+            p.closest?.('[data-testid^="project-invite-row-"]')
+        )) {
+            return USE_TW ? '成員' : '成员';
+        }
+        if ((valNorm === 'Private' || valNorm === 'Shared') && (p.closest?.('button, [role="menuitem"], [role="switch"]') || /Everyone in this project sees this|Only you see this/i.test(p.parentElement ? getParentText(p.parentElement) : ''))) {
+            return valNorm === 'Private' ? (USE_TW ? '私人' : '私密') : (USE_TW ? '共用' : '共享');
+        }
+        if (valNorm === 'Admin' && p.closest?.('[data-testid^="project-invite-row-"]')) {
+            return USE_TW ? '管理員' : '管理员';
+        }
+        if (valNorm === 'Invited by @' && (p.closest?.('[data-testid^="project-invite-row-"]') || /^Invited by @\S+/i.test(pText.trim()))) {
+            return USE_TW ? '邀請人：@' : '邀请人：@';
+        }
+        if ((valNorm === 'Declining\u2026' || valNorm === 'Declining...') && p.closest?.('[data-testid^="project-invite-row-"]')) {
+            return USE_TW ? '正在拒絕…' : '正在拒绝…';
+        }
+        if ((valNorm === 'Joining\u2026' || valNorm === 'Joining...') && p.closest?.('[data-testid^="project-invite-row-"]')) {
+            return USE_TW ? '正在加入…' : '正在加入…';
+        }
+        if ((valNorm === 'Rewind' || valNorm === 'Rewind to before') && p.closest?.('[data-testid="rewind-request-step"]')) {
+            return valNorm === 'Rewind' ? '回退' : '回退至此之前';
         }
         return null;
     }

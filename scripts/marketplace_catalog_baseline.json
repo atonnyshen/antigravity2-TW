@@ -8,6 +8,14 @@
     "description": "Core tools and knowledge required to develop for Android."
   },
   {
+    "id": "antigravity-plugins-official/cad",
+    "marketplace": "antigravity-plugins-official",
+    "name": "cad",
+    "displayName": "CAD and Simulation",
+    "version": "0.6.12",
+    "description": "Build 3D CAD models, PCBs & physics sims with a live 3D viewer — parametric parts, 2D DXF/DWG, schematics, FEA/CFD/SPICE, 3D printing & renders. Runs free local open-source tools or connects to licensed desktop & cloud CAD/ECAD/CAE/BIM."
+  },
+  {
     "id": "antigravity-plugins-official/chemistry",
     "marketplace": "antigravity-plugins-official",
     "name": "chemistry",
@@ -20,7 +28,7 @@
     "marketplace": "antigravity-plugins-official",
     "name": "chrome-devtools-plugin",
     "displayName": "Chrome DevTools",
-    "version": "1.10.1",
+    "version": "1.14.0",
     "description": "Reliable automation, in-depth debugging, and performance analysis in Chrome using Chrome DevTools and Puppeteer"
   },
   {
@@ -28,8 +36,16 @@
     "marketplace": "antigravity-plugins-official",
     "name": "data-agent-kit-plugin",
     "displayName": "Data Agent Kit",
-    "version": "1.3.1",
+    "version": "1.4.0",
     "description": "This plugin provides a specialized suite of skills for data engineers and database practitioners working on Google Cloud. It acts as an expert assistant, allowing you to use natural language prompts in your preferred coding agent to architect complex data pipelines, transform data with dbt, write Spark and BigQuery SQL notebooks, and orchestrate end-to-end workflows across GCP's data ecosystem."
+  },
+  {
+    "id": "antigravity-plugins-official/earth-science",
+    "marketplace": "antigravity-plugins-official",
+    "name": "earth-science",
+    "displayName": "Earth Science",
+    "version": "1.1.0",
+    "description": "Collection of tools for earth science analysis, including AlphaEarth Foundations satellite embeddings, Earth Engine geospatial workflows, and the interactive AlphaEarth Viewer."
   },
   {
     "id": "antigravity-plugins-official/egm",
@@ -52,7 +68,7 @@
     "marketplace": "antigravity-plugins-official",
     "name": "flutter",
     "displayName": "Dart and Flutter",
-    "version": "1.0.7",
+    "version": "1.0.8",
     "description": "Official plugin for Dart and Flutter that installs Flutter/Dart Skills, Rules, Custom Agents, and Dart MCP server for building natively compiled, visually stunning applications for mobile, web, desktop, and embedded devices from a single codebase"
   },
   {
@@ -60,7 +76,7 @@
     "marketplace": "antigravity-plugins-official",
     "name": "gcalendar",
     "displayName": "Google Calendar",
-    "version": "0.0.9",
+    "version": "0.0.10",
     "description": "Check availability, schedule events, and RSVP."
   },
   {
@@ -68,7 +84,7 @@
     "marketplace": "antigravity-plugins-official",
     "name": "gdocs",
     "displayName": "Google Docs",
-    "version": "0.0.10",
+    "version": "0.0.11",
     "description": "Read, draft, and edit docs."
   },
   {
@@ -76,7 +92,7 @@
     "marketplace": "antigravity-plugins-official",
     "name": "gdrive",
     "displayName": "Google Drive",
-    "version": "0.0.12",
+    "version": "0.0.13",
     "description": "Search, upload, download, and share files."
   },
   {
@@ -84,7 +100,7 @@
     "marketplace": "antigravity-plugins-official",
     "name": "gemini-api",
     "displayName": "Gemini API",
-    "version": "2.9.0",
+    "version": "2.13.0",
     "description": "Build applications and shell workflows with the Gemini Interactions API, Decisions API, Live API, Genie 4 interactive worlds, and Gemini API CLI, including text, image, video, speech, and music generation, managed agents, and real-time multimodal streaming."
   },
   {
@@ -92,7 +108,7 @@
     "marketplace": "antigravity-plugins-official",
     "name": "genomics",
     "displayName": "Genomics",
-    "version": "1.0.2",
+    "version": "1.1.0",
     "description": "AlphaGenome and major genetics databases to analyze DNA variants, gene regulation, and links between genes and disease."
   },
   {
@@ -100,7 +116,7 @@
     "marketplace": "antigravity-plugins-official",
     "name": "gmail",
     "displayName": "Gmail",
-    "version": "0.0.8",
+    "version": "0.0.10",
     "description": "Search, read, draft, and send emails in Gmail."
   },
   {
@@ -124,8 +140,8 @@
     "marketplace": "antigravity-plugins-official",
     "name": "google-cloud-developer",
     "displayName": "Google Cloud Developer",
-    "version": "1.1.21-agy.d56e161c",
-    "description": "Google Cloud guidance for coding agents: first-project onboarding, authentication and credential selection, and safety-critical validation for gcloud CLI commands. Includes the Google Developer Knowledge MCP server for grounded, up-to-date Google Cloud documentation."
+    "version": "1.1.25-agy.d56e161c",
+    "description": "Build, deploy, and manage Google Cloud with gcloud CLI safety, IAM/ADC authentication, project onboarding, and grounded docs. Includes Developer Knowledge MCP and on-demand skills for Cloud Run, GKE, BigQuery, Gemini platform, and more."
   },
   {
     "id": "antigravity-plugins-official/google-developer-knowledge",
@@ -141,7 +157,7 @@
     "name": "google-health-developer",
     "displayName": "Google Health Developer",
     "version": "1.0.0",
-    "description": "Search and retrieve official Google Health API documentation on developers.google.com/health through the Google Health Developer MCP server."
+    "description": "Search and retrieve Google Health API documentation and Android Health Connect guides via the Health Developer MCP server."
   },
   {
     "id": "antigravity-plugins-official/google-home-developer",
@@ -156,7 +172,7 @@
     "marketplace": "antigravity-plugins-official",
     "name": "gsheets",
     "displayName": "Google Sheets",
-    "version": "0.0.9",
+    "version": "0.0.10",
     "description": "Read, write, and format spreadsheets."
   },
   {
@@ -164,8 +180,16 @@
     "marketplace": "antigravity-plugins-official",
     "name": "gslides",
     "displayName": "Google Slides",
-    "version": "0.0.9",
+    "version": "0.0.10",
     "description": "Read, edit, and export presentations."
+  },
+  {
+    "id": "antigravity-plugins-official/human-robot-interaction",
+    "marketplace": "antigravity-plugins-official",
+    "name": "human-robot-interaction",
+    "displayName": "Human-Robot Interaction",
+    "version": "0.2.0",
+    "description": "Human-robot interaction (HRI) skills for expressive robot gestures, video-guided gesture imitation in MuJoCo, and social robotics workflows."
   },
   {
     "id": "antigravity-plugins-official/looker",
@@ -188,16 +212,40 @@
     "marketplace": "antigravity-plugins-official",
     "name": "modern-web-guidance-plugin",
     "displayName": "Modern Web Guidance",
-    "version": "1.0.3",
+    "version": "1.0.5",
     "description": "Keep your coding agent up to date with the latest web best practices."
   },
   {
-    "id": "antigravity-plugins-official/robotics",
+    "id": "antigravity-plugins-official/robotics-hardware-design",
     "marketplace": "antigravity-plugins-official",
-    "name": "robotics",
-    "displayName": "Robotics",
-    "version": "0.1.13",
-    "description": "Robotics skills for any robot: 3D perception, collision-free motion planning, visual servoing, robot bring-up, sim2real, agent iteration, MuJoCo simulation, SimReady 3D asset authoring and physics auditing, and a live MuJoCo Studio 3D web sidecar."
+    "name": "robotics-hardware-design",
+    "displayName": "Robotics Hardware Design",
+    "version": "0.2.0",
+    "description": "Design, verify, and build 3D-printable robot tools, fixtures, scenes, and articulated desktop robots in MuJoCo with fail-early checks and hobbyist build packs."
+  },
+  {
+    "id": "antigravity-plugins-official/robotics-overview",
+    "marketplace": "antigravity-plugins-official",
+    "name": "robotics-overview",
+    "displayName": "Robotics Overview",
+    "version": "0.2.0",
+    "description": "Overview and routing guide for the Antigravity Robotics plugin suite and companion CAD and Simulation plugin, plus a skill for packaging and sharing robotics demos."
+  },
+  {
+    "id": "antigravity-plugins-official/robotics-planning-and-control",
+    "marketplace": "antigravity-plugins-official",
+    "name": "robotics-planning-and-control",
+    "displayName": "Robotics Planning & Control",
+    "version": "0.2.0",
+    "description": "Bring up, calibrate, perceive, plan, and control real and simulated robots: 3D localization, IK, collision-free motion planning, visual servoing, pick-and-place, live REPL, and safety rules."
+  },
+  {
+    "id": "antigravity-plugins-official/robotics-simulation",
+    "marketplace": "antigravity-plugins-official",
+    "name": "robotics-simulation",
+    "displayName": "Robotics Simulation (MuJoCo)",
+    "version": "0.2.0",
+    "description": "Build and inspect live MuJoCo Studio simulations, author and audit 3D assets in Blender, run system identification, train GPU RL policies, and stress-test sim-to-real controllers."
   },
   {
     "id": "antigravity-plugins-official/science-overview",
@@ -220,7 +268,7 @@
     "marketplace": "antigravity-plugins-official",
     "name": "structural-biology",
     "displayName": "Structural Biology",
-    "version": "1.0.3",
+    "version": "1.3.0",
     "description": "Tools to analyze protein sequence, structure, function, interactions, and pathways."
   },
   {
@@ -230,6 +278,38 @@
     "displayName": "Adspirer Marketing Analytics",
     "version": "1.0.0",
     "description": "Read-only marketing analytics: report spend, conversions, CPA and ROAS across ad platforms, GA4 and Search Console. It never changes your accounts."
+  },
+  {
+    "id": "antigravity-plugins-partners/ai-puffer",
+    "marketplace": "antigravity-plugins-partners",
+    "name": "ai-puffer",
+    "displayName": "AI Puffer",
+    "version": "0.1.1",
+    "description": "Manage your WordPress website with AI: create drafts, update WooCommerce products, improve SEO and work with supported page builders."
+  },
+  {
+    "id": "antigravity-plugins-partners/aiven",
+    "marketplace": "antigravity-plugins-partners",
+    "name": "aiven",
+    "displayName": "Aiven",
+    "version": "1.0.6-agy.e82c293e",
+    "description": "Easily deploy managed PostgreSQL (pg), Kafka, OpenSearch, Clickhouse and other databases, streaming and apps. Free tier available, up and running in minutes."
+  },
+  {
+    "id": "antigravity-plugins-partners/algolia-docsearch",
+    "marketplace": "antigravity-plugins-partners",
+    "name": "algolia-docsearch",
+    "displayName": "Algolia DocSearch",
+    "version": "1.0.0",
+    "description": "Search current public developer documentation for libraries, frameworks, SDKs, and APIs, and get relevant excerpts with source links."
+  },
+  {
+    "id": "antigravity-plugins-partners/alize",
+    "marketplace": "antigravity-plugins-partners",
+    "name": "alize",
+    "displayName": "Alizé",
+    "version": "1.0.0-agy.e7e1fd29",
+    "description": "Search, read and cite official legislation, case law and regulatory texts from the European Union, Luxembourg, Belgium, Spain and France."
   },
   {
     "id": "antigravity-plugins-partners/anydo",
@@ -280,6 +360,30 @@
     "description": "Investigate incidents, check who's on call, and query logs, metrics, traces, errors and RUM in Better Stack. Build dashboards and manage uptime monitors."
   },
   {
+    "id": "antigravity-plugins-partners/bird",
+    "marketplace": "antigravity-plugins-partners",
+    "name": "bird",
+    "displayName": "Bird",
+    "version": "0.93.0",
+    "description": "Bird is the communications infrastructure AI agents operate: email, SMS, and WhatsApp Business, with a delivery timestamp or the exact failure reason."
+  },
+  {
+    "id": "antigravity-plugins-partners/boardwise",
+    "marketplace": "antigravity-plugins-partners",
+    "name": "boardwise",
+    "displayName": "BoardWise",
+    "version": "0.1.1-agy.3c72cacf",
+    "description": "General guidance for licensed professionals facing licensing-board complaints, investigations, CE audits, deadlines and next steps. Not legal advice."
+  },
+  {
+    "id": "antigravity-plugins-partners/braintrust",
+    "marketplace": "antigravity-plugins-partners",
+    "name": "braintrust",
+    "displayName": "Braintrust",
+    "version": "0.2.0",
+    "description": "Explore Braintrust traces, investigate agent failures, manage prompts and datasets, and run evaluations from your Antigravity workspace."
+  },
+  {
     "id": "antigravity-plugins-partners/browse",
     "marketplace": "antigravity-plugins-partners",
     "name": "browse",
@@ -292,7 +396,7 @@
     "marketplace": "antigravity-plugins-partners",
     "name": "canva",
     "displayName": "Canva",
-    "version": "1.0.0-agy.b0e08437",
+    "version": "1.2.0-agy.6746c964",
     "description": "Create, edit, review, resize, and brand-check Canva designs with the Canva MCP server."
   },
   {
@@ -336,12 +440,28 @@
     "description": "CodeRabbit is the governance and control layer for agentic software development helping developers trust AI written code."
   },
   {
+    "id": "antigravity-plugins-partners/comethru",
+    "marketplace": "antigravity-plugins-partners",
+    "name": "comethru",
+    "displayName": "comethru",
+    "version": "1.3.1-agy.37af6d04",
+    "description": "Run your comethru workspace: events, tickets, guests, parties, contacts, messages, conferences, door, venues, promoters and sales reports, within your role."
+  },
+  {
     "id": "antigravity-plugins-partners/context7",
     "marketplace": "antigravity-plugins-partners",
     "name": "context7",
     "displayName": "Context7",
     "version": "1.0.1",
     "description": "Up-to-date documentation lookup. Pull version-specific documentation and code examples directly from source repositories into your coding agent's context."
+  },
+  {
+    "id": "antigravity-plugins-partners/cortex-appsec",
+    "marketplace": "antigravity-plugins-partners",
+    "name": "cortex-appsec",
+    "displayName": "Cortex AppSec",
+    "version": "1.0.0-agy.bb3ef65b",
+    "description": "Real-time SAST guardrails, supply chain package risk enrichment, and secrets/SCA scanning of agent file edits, powered by Palo Alto Networks Cortex AppSec."
   },
   {
     "id": "antigravity-plugins-partners/courtlistener",
@@ -380,7 +500,7 @@
     "marketplace": "antigravity-plugins-partners",
     "name": "datadog",
     "displayName": "Datadog",
-    "version": "1.0.0",
+    "version": "1.0.1-agy.000bb8cf",
     "description": "Use Datadog directly in Antigravity through a preconfigured Datadog MCP server. Query logs, metrics, traces, dashboards, and more through natural conversation."
   },
   {
@@ -390,6 +510,22 @@
     "displayName": "Descrybe Legal Engine",
     "version": "1.0.1",
     "description": "Research U.S. case law, statutes, regulations, and court rules. Find authorities, check quotations against opinions, and see how later courts cite a case."
+  },
+  {
+    "id": "antigravity-plugins-partners/designkit",
+    "marketplace": "antigravity-plugins-partners",
+    "name": "designkit",
+    "displayName": "Designkit",
+    "version": "0.2.1",
+    "description": "Create product images, marketing visuals, videos and presentations with Designkit. Revise existing designs and export presentation files."
+  },
+  {
+    "id": "antigravity-plugins-partners/directcase-legal-search",
+    "marketplace": "antigravity-plugins-partners",
+    "name": "directcase-legal-search",
+    "displayName": "DirectCase Legal Search",
+    "version": "1.1.1",
+    "description": "Legal research over national and EU law for lawyers: legislation, case law and regulatory decisions, every result linked to its source."
   },
   {
     "id": "antigravity-plugins-partners/docusign",
@@ -424,6 +560,14 @@
     "description": "Packaged workflows for SCA remediation, AI SAST triage, CI/CD posture, malware response, findings review, Endor Labs setup, and more."
   },
   {
+    "id": "antigravity-plugins-partners/expo",
+    "marketplace": "antigravity-plugins-partners",
+    "name": "expo",
+    "displayName": "Expo",
+    "version": "1.17.6-agy.4b2c4ea7",
+    "description": "Develop, verify, deploy, and monitor mobile apps with Expo and React Native, from Expo docs to EAS builds, TestFlight, and app stores."
+  },
+  {
     "id": "antigravity-plugins-partners/figma",
     "marketplace": "antigravity-plugins-partners",
     "name": "figma",
@@ -432,12 +576,36 @@
     "description": "Turn Figma designs into production code, map components with Code Connect, and create or edit Figma files in Antigravity."
   },
   {
+    "id": "antigravity-plugins-partners/firecrawl",
+    "marketplace": "antigravity-plugins-partners",
+    "name": "firecrawl",
+    "displayName": "Firecrawl",
+    "version": "1.8.0",
+    "description": "Search and access more data. Search the web, scrape any page into clean Markdown or structured data, and interact with live pages through hosted Firecrawl MCP."
+  },
+  {
     "id": "antigravity-plugins-partners/forge-agent-lens",
     "marketplace": "antigravity-plugins-partners",
     "name": "forge-agent-lens",
     "displayName": "CoreWeave Forge Agent Lens",
     "version": "0.2.0",
     "description": "Export Google Antigravity agent, model, tool, and sub-agent spans through the CoreWeave Forge SDK."
+  },
+  {
+    "id": "antigravity-plugins-partners/framer",
+    "marketplace": "antigravity-plugins-partners",
+    "name": "framer",
+    "displayName": "Framer",
+    "version": "1.0.1",
+    "description": "Design, update, and publish websites with Framer"
+  },
+  {
+    "id": "antigravity-plugins-partners/gc-ai",
+    "marketplace": "antigravity-plugins-partners",
+    "name": "gc-ai",
+    "displayName": "GC AI",
+    "version": "1.0.0-agy.3d2221e9",
+    "description": "AI assistant for legal teams. Connect your GC AI workspace to ask legal questions grounded in your documents, draft contracts and memos, review and redline agreements, and run your team's playbooks."
   },
   {
     "id": "antigravity-plugins-partners/grafana-cloud-mcp",
@@ -456,6 +624,14 @@
     "description": "The AI notepad for meetings. Connect to your meeting history and use your conversation context to get things done."
   },
   {
+    "id": "antigravity-plugins-partners/graphify",
+    "marketplace": "antigravity-plugins-partners",
+    "name": "graphify",
+    "displayName": "Graphify",
+    "version": "1.0.0",
+    "description": "Shared codebase context for Antigravity: search indexed code, trace callers and dependencies, check change impact, and recall team Memory."
+  },
+  {
     "id": "antigravity-plugins-partners/harness-antigravity",
     "marketplace": "antigravity-plugins-partners",
     "name": "harness-antigravity",
@@ -470,6 +646,14 @@
     "displayName": "Harvey",
     "version": "1.1.1",
     "description": "Connect Harvey's legal AI to Antigravity for general legal Q&A, Vault project document analysis, and specialized knowledge source research."
+  },
+  {
+    "id": "antigravity-plugins-partners/ideals",
+    "marketplace": "antigravity-plugins-partners",
+    "name": "ideals",
+    "displayName": "Ideals",
+    "version": "1.0.2-agy.d52c2f13",
+    "description": "Work with your Ideals virtual data rooms: find and read documents, manage rooms, folders, users and permissions, and handle Q&A for due diligence."
   },
   {
     "id": "antigravity-plugins-partners/incident-io",
@@ -520,6 +704,14 @@
     "description": "Create and edit images with Kling Image 4.0, generate Kling 4.0 and Flash videos with supported HDR settings, reuse Elements, and track tasks."
   },
   {
+    "id": "antigravity-plugins-partners/lawstronaut",
+    "marketplace": "antigravity-plugins-partners",
+    "name": "lawstronaut",
+    "displayName": "Lawstronaut Legal Research",
+    "version": "0.1.0-agy.ee11b94a",
+    "description": "Search legislation, regulations, and court decisions across jurisdictions, and retrieve source documents for legal research directly in Antigravity."
+  },
+  {
     "id": "antigravity-plugins-partners/lawve",
     "marketplace": "antigravity-plugins-partners",
     "name": "lawve",
@@ -534,6 +726,14 @@
     "displayName": "Leapwork Play",
     "version": "1.0.0",
     "description": "Create, run and debug Leapwork Play tests and runlists, build agents, and hand work to Play's AI workflows, right from Antigravity."
+  },
+  {
+    "id": "antigravity-plugins-partners/learnosity-build-aide",
+    "marketplace": "antigravity-plugins-partners",
+    "name": "learnosity-build-aide",
+    "displayName": "Learnosity Build Aide",
+    "version": "1.0.1",
+    "description": "Build Learnosity integrations with answers from Learnosity's own documentation, API references and integration Skills, with citations."
   },
   {
     "id": "antigravity-plugins-partners/legal-data-hunter",
@@ -568,6 +768,14 @@
     "description": "The product development system for teams and agents. Manage issues, projects, and documents across your Linear workspace from Antigravity."
   },
   {
+    "id": "antigravity-plugins-partners/matrixify",
+    "marketplace": "antigravity-plugins-partners",
+    "name": "matrixify",
+    "displayName": "Matrixify",
+    "version": "1.0.1-agy.d970bf57",
+    "description": "Manage Shopify store data through Matrixify: bulk import, export, update, and migrate."
+  },
+  {
     "id": "antigravity-plugins-partners/meshy",
     "marketplace": "antigravity-plugins-partners",
     "name": "meshy",
@@ -582,6 +790,14 @@
     "displayName": "Midpage Legal Research",
     "version": "1.0.0",
     "description": "Research US case law, statutes, and regulations, plus live dockets from federal and state courts. A Midpage account is required."
+  },
+  {
+    "id": "antigravity-plugins-partners/mint",
+    "marketplace": "antigravity-plugins-partners",
+    "name": "mint",
+    "displayName": "Mint",
+    "version": "0.1.2-agy.2c36d366",
+    "description": "Create 3D models, worlds, materials, and asset packs from Antigravity. Inspect your Mint projects and retrieve finished assets, including GLB models."
   },
   {
     "id": "antigravity-plugins-partners/mobbin",
@@ -608,12 +824,20 @@
     "description": "Official Antigravity plugin for MongoDB Atlas (hosted MCP Server + Skills). Connect to the MongoDB-hosted Atlas MCP server, explore data, manage collections, optimize queries, generate reliable code, implement best practices, develop advanced features, and more."
   },
   {
+    "id": "antigravity-plugins-partners/mozark",
+    "marketplace": "antigravity-plugins-partners",
+    "name": "mozark",
+    "displayName": "Mozark",
+    "version": "1.0.1-agy.d8dcd7df",
+    "description": "Generate, run, and debug app tests on real Android and iOS devices, manage test cases, and get AI root-cause analysis on failures."
+  },
+  {
     "id": "antigravity-plugins-partners/mumo",
     "marketplace": "antigravity-plugins-partners",
     "name": "mumo",
     "displayName": "mumo",
-    "version": "0.9.1",
-    "description": "Bring Claude, GPT, Muse, Kimi & more into Antigravity. Run a multi-model panel with cross-model reactions, or ask one model for a second opinion."
+    "version": "0.11.1-agy.998c85f1",
+    "description": "Bring Claude, GPT, Kimi & more into Antigravity. Run a multi-model panel with cross-model reactions, or ask one model for a second opinion. US & Canada only."
   },
   {
     "id": "antigravity-plugins-partners/n8n-skills",
@@ -646,6 +870,14 @@
     "displayName": "Notion",
     "version": "0.1.0-agy.287cc5f2",
     "description": "Connect Antigravity to your Notion workspace with the Notion MCP server, plus skills for research, documentation, meeting prep, specs, trackers, and project updates."
+  },
+  {
+    "id": "antigravity-plugins-partners/obsidian",
+    "marketplace": "antigravity-plugins-partners",
+    "name": "obsidian",
+    "displayName": "Obsidian",
+    "version": "1.2.3",
+    "description": "Work with local Obsidian vaults using the Obsidian CLI and skills for Markdown, Bases, Canvas, Sync and Publish, web extraction, and templates."
   },
   {
     "id": "antigravity-plugins-partners/orca-security",
@@ -720,6 +952,22 @@
     "description": "Deploy, configure, monitor, and troubleshoot apps, databases, and infrastructure on Railway from Antigravity with Railway's agent skill and hosted MCP server."
   },
   {
+    "id": "antigravity-plugins-partners/remote-desktop-commander",
+    "marketplace": "antigravity-plugins-partners",
+    "name": "remote-desktop-commander",
+    "displayName": "Remote Desktop Commander",
+    "version": "1.1.41",
+    "description": "Use files, terminal and processes on your own computers from Antigravity, through Desktop Commander's hosted remote MCP server."
+  },
+  {
+    "id": "antigravity-plugins-partners/res-ipsa",
+    "marketplace": "antigravity-plugins-partners",
+    "name": "res-ipsa",
+    "displayName": "Res Ipsa",
+    "version": "1.0.0-agy.19283be6",
+    "description": "Research and note up New Zealand case law and legislation, read judgment text, and search persuasive England & Wales authority. A Res Ipsa account is required."
+  },
+  {
     "id": "antigravity-plugins-partners/scandit-sdk",
     "marketplace": "antigravity-plugins-partners",
     "name": "scandit-sdk",
@@ -760,12 +1008,44 @@
     "description": "Set up Sentry monitoring, investigate production errors, and configure alerts and releases with expert skills and live context from your Sentry projects."
   },
   {
+    "id": "antigravity-plugins-partners/sinch",
+    "marketplace": "antigravity-plugins-partners",
+    "name": "sinch",
+    "displayName": "Sinch",
+    "version": "0.5.14",
+    "description": "Antigravity CLI plugin for Sinch: Conversation API (SMS, RCS, WhatsApp), Voice, Verification, Fax, Numbers, 10DLC, Email (Mailgun, Mailjet), and more"
+  },
+  {
+    "id": "antigravity-plugins-partners/smarter-drafter",
+    "marketplace": "antigravity-plugins-partners",
+    "name": "smarter-drafter",
+    "displayName": "Smarter Drafter",
+    "version": "1.0.3",
+    "description": "Draft client-ready legal documents through natural conversation. Every document is generated deterministically from your firm's approved precedents in Smarter Drafter."
+  },
+  {
     "id": "antigravity-plugins-partners/soc",
     "marketplace": "antigravity-plugins-partners",
     "name": "soc",
     "displayName": "Exabeam Agentic SOC",
     "version": "1.1.0",
     "description": "Triage Exabeam New-Scale alerts and cases end to end: gather the evidence, map MITRE, reach a verdict, and record it behind an approval step."
+  },
+  {
+    "id": "antigravity-plugins-partners/solve-eu",
+    "marketplace": "antigravity-plugins-partners",
+    "name": "solve-eu",
+    "displayName": "Solve Intelligence (EU)",
+    "version": "1.0.0-agy.532502bd",
+    "description": "Search patent publications and non-patent literature, check patent status, and look up patent law and standards with Solve Intelligence."
+  },
+  {
+    "id": "antigravity-plugins-partners/solve-us",
+    "marketplace": "antigravity-plugins-partners",
+    "name": "solve-us",
+    "displayName": "Solve Intelligence (US)",
+    "version": "1.0.0-agy.34b563e3",
+    "description": "Search patent publications and non-patent literature, check patent status, and look up patent law and standards with Solve Intelligence."
   },
   {
     "id": "antigravity-plugins-partners/sonarqube",
@@ -792,6 +1072,14 @@
     "description": "Accept payments and grow your business. Stripe's official MCP server enables AI agents to manage customers, products, prices, payment links, invoices, subscriptions, and refunds, as well as search Stripe documentation."
   },
   {
+    "id": "antigravity-plugins-partners/subframe",
+    "marketplace": "antigravity-plugins-partners",
+    "name": "subframe",
+    "displayName": "Subframe",
+    "version": "1.2.12",
+    "description": "Design pages, components, and snippets in Subframe, a visual design tool built on HTML and CSS. Find inspiration in real websites and manage your theme and tokens."
+  },
+  {
     "id": "antigravity-plugins-partners/supabase",
     "marketplace": "antigravity-plugins-partners",
     "name": "supabase",
@@ -806,6 +1094,14 @@
     "displayName": "Superpowers",
     "version": "7.0.2-agy.a9b6a98c",
     "description": "Make your coding agent a better engineer"
+  },
+  {
+    "id": "antigravity-plugins-partners/syntheia",
+    "marketplace": "antigravity-plugins-partners",
+    "name": "syntheia",
+    "displayName": "Syntheia",
+    "version": "1.0.0-agy.40f3ba67",
+    "description": "Ask questions across your contracts and get answers quoted from the clause text, find provisions, and redline documents in your Syntheia workspace."
   },
   {
     "id": "antigravity-plugins-partners/tavily",
@@ -824,6 +1120,22 @@
     "description": "Run, debug and triage tests on the TestMu AI cloud, plus Kane CLI for browser and mobile test automation and Rook CLI for testing AI agents."
   },
   {
+    "id": "antigravity-plugins-partners/tiiny-host",
+    "marketplace": "antigravity-plugins-partners",
+    "name": "tiiny-host",
+    "displayName": "Tiiny Host",
+    "version": "1.0.0",
+    "description": "Publish files made with Antigravity as live websites on Tiiny Host with a shareable link, and list, update or delete your Tiiny Host sites."
+  },
+  {
+    "id": "antigravity-plugins-partners/tolstoy",
+    "marketplace": "antigravity-plugins-partners",
+    "name": "tolstoy",
+    "displayName": "Tolstoy",
+    "version": "1.0.0",
+    "description": "Create images and videos from your store's products, manage your media library and read store analytics with Tolstoy."
+  },
+  {
     "id": "antigravity-plugins-partners/trellis-law",
     "marketplace": "antigravity-plugins-partners",
     "name": "trellis-law",
@@ -840,12 +1152,28 @@
     "description": "Official Trello plugin with the Trello MCP server and a skill for boards, lists, cards, checklists, Inbox, and Planner."
   },
   {
+    "id": "antigravity-plugins-partners/tripo-3d",
+    "marketplace": "antigravity-plugins-partners",
+    "name": "tripo-3d",
+    "displayName": "Tripo 3D",
+    "version": "0.1.0-agy.7958d62b",
+    "description": "Generate and edit 3D models from text or images, including texturing, segmentation, rigging and animation, for games, apps and 3D printing with the Tripo API."
+  },
+  {
     "id": "antigravity-plugins-partners/unity",
     "marketplace": "antigravity-plugins-partners",
     "name": "unity",
     "displayName": "Unity",
     "version": "0.1.10-beta",
     "description": "Unity's official plugin for Antigravity, with curated skills for game development, monetization, and performance optimization."
+  },
+  {
+    "id": "antigravity-plugins-partners/vasara",
+    "marketplace": "antigravity-plugins-partners",
+    "name": "vasara",
+    "displayName": "Vasara",
+    "version": "1.0.1-agy.7a200328",
+    "description": "Reliable Polish, Lithuanian and EU legal sources – legal acts and court rulings, including ECJ rulings, plus ECHR case law. Every result has a link your agent can cite."
   },
   {
     "id": "antigravity-plugins-partners/vercel-plugin",
@@ -862,6 +1190,14 @@
     "displayName": "VirusTotal",
     "version": "0.1.1",
     "description": "Investigate files, URLs, domains and IP addresses with VirusTotal threat intelligence, analysis and submission recovery."
+  },
+  {
+    "id": "antigravity-plugins-partners/whenever",
+    "marketplace": "antigravity-plugins-partners",
+    "name": "whenever",
+    "displayName": "Whenever",
+    "version": "0.1.0-agy.22e6df8a",
+    "description": "Build and manage Whenever workflow automations from Antigravity: write and save workflows, turn them on, and read the results of past runs."
   },
   {
     "id": "antigravity-plugins-partners/whywontai",
@@ -886,6 +1222,14 @@
     "displayName": "Wix",
     "version": "1.41.10-agy.e64c31cb",
     "description": "Build Wix apps and headless sites, and manage Wix stores, bookings, CMS and more, with Wix CLI skills and the official Wix MCP server."
+  },
+  {
+    "id": "antigravity-plugins-partners/wixel",
+    "marketplace": "antigravity-plugins-partners",
+    "name": "wixel",
+    "displayName": "Wixel",
+    "version": "1.0.0-agy.a97712b8",
+    "description": "Create images, logos, slide decks, videos, ads, game art and documents with Wixel, the AI design studio by Wix, without leaving your editor."
   },
   {
     "id": "antigravity-plugins-partners/wordpress",

@@ -11,11 +11,11 @@
 
 👉 **[上游簡體中文專案 (Upstream Project)](https://github.com/qqxpee/antigravity2-cn)**
 
-目前套件版本為 **v3.10.1**，支援 Google Antigravity **v2.38.0**。本版以實際 v2.38.0 桌面端資源重新掃描靜態介面，基準共有 **3,080 個字串**（相較 v2.37.0 新增 202 個、移除 32 個），並同步掃描本機外掛程式與 MCP 市集 **118 個項目**；另整合上游 Windows 重啟動目錄鎖定修復、補齊 v2.38.0 電腦操控選單列與通知補丁，並補強 API 金鑰、儲備重設與系統設定指引等分段 JSX 與佔位符規則。
+目前套件版本為 **v3.11.0**，支援 Google Antigravity **v2.42.0**。本版對齊 Antigravity v2.42.0 內建 HTTP `/main.js` 與官方 `/i18n/en.json`（7,311 筆原始鍵、5,576 條獨立訊息），並同步上游 `qqxpee/antigravity2-cn` 至 `v2.41.3_002`：新增 `page_v242.json` 1,004 條詞條、353 條宣告式動態規則、v2.39.0–v2.40.0 分段 JSX 與作用域隔離規則，並完整覆蓋本機外掛程式與 MCP 市集 **161 個項目**（新增 44 項、描述變更 3 項、移除 1 項）；另修正 `Free`（上下文視窗剩餘空間）誤譯為「免費」的問題（改為「可用」），並讓 `scripts/dev_tool.js` 支援 HTTP 連線與官方 i18n 詞庫掃描。
 
 本版保留已經實機驗證的 Windows 黑窗修復與 macOS ASAR 完整性雜湊／異常復原機制；完整變更請見 [更新紀錄](./CHANGELOG.md)。靜態掃描、本機套件驗證及跨平台回歸測試提供可重現的相容性證據；個別帳號、尚未開放的功能與第三方外掛仍可能有不同顯示結果。
 
-**升級請下載 [v3.10.1 的 Source code (zip)](https://github.com/atonnyshen/antigravity2-TW/archive/refs/tags/v3.10.1.zip)，完整解壓縮後重新執行安裝器。** 舊版使用者若同時使用背景守護，請更新完整套件後重新同步或註冊排程（純翻譯自動更新只處理相容的字典與規則，無法更新執行期程式碼或排程設定）。Windows 使用者請先確認排程已指向新版資料夾並實際執行成功後，再移除舊資料夾。
+**升級請下載 [v3.11.0 的 Source code (zip)](https://github.com/atonnyshen/antigravity2-TW/archive/refs/tags/v3.11.0.zip)，完整解壓縮後重新執行安裝器。** 舊版使用者若同時使用背景守護，請更新完整套件後重新同步或註冊排程（純翻譯自動更新只處理相容的字典與規則，無法更新執行期程式碼或排程設定）。Windows 使用者請先確認排程已指向新版資料夾並實際執行成功後，再移除舊資料夾。
 
 ---
 
@@ -128,7 +128,7 @@ Google Antigravity 發展歷程中包含不同產品形態，本專案的支援�
 
 | 版本／形態 | 架構類型 | 應用程式路徑／識別名稱 | 繁體中文支援狀態 | 說明與建議 |
 | :--- | :--- | :--- | :---: | :--- |
-| **Antigravity 2.0 桌面版** | 獨立 Electron 用戶端 | `/Applications/Antigravity.app`<br>`Programs\Antigravity` | **主要支援** | 本版支援 v2.38.0（本機實測重組與簽章驗證通過），具備 v2.38.0 靜態介面掃描基準（3,080 個字串）、118 項市集描述覆蓋、官方 macOS 映像檔隔離重建及跨平台回歸測試。 |
+| **Antigravity 2.0 桌面版** | 獨立 Electron 用戶端 | `/Applications/Antigravity.app`<br>`Programs\Antigravity` | **主要支援** | 本版支援 v2.42.0（本機實測重組與簽章驗證通過），整合官方 `/i18n/en.json` 與上游 `v2.41.3_002` 詞庫／規則、新增 1,004 條詞條與 161 項市集描述覆蓋，並具備官方 macOS 映像檔隔離重建及跨平台回歸測試。 |
 | **Antigravity 1.0 桌面版** | 早期 VS Code 衍生架構 | `/Applications/Antigravity IDE.app`<br>`Programs\Antigravity` | **保留既有相容邏輯** | 新版功能與相容性驗證以 2.0 桌面版為主；本版未重新驗證舊架構的完整介面。 |
 | **VS Code 擴充套件** | 安裝於一般 VS Code 的外掛程式 | `~/.vscode/extensions/` | **本套件不支援** | 本存放庫已移除早期實驗性安裝器，不會修改一般 VS Code 的擴充套件。 |
 
@@ -229,7 +229,7 @@ Get-Content .\autolocalize.log -Tail 40 -Encoding UTF8
 
 ## 🤝 致謝與開源聲明
 
-開發者可執行 `npm ci --ignore-scripts`、`node scripts/compare_dicts.js --rules-dir rules` 與 `npm test`，檢查詞庫、規則及執行期行為。GitHub Actions 在 macOS、Windows 與 Linux 執行回歸測試，並以官方公開映像檔（v2.36.0）驗證隔離重建與簽署前完整性；v2.38.0 已於本機實際應用程式完成資源掃描、注入與簽章驗證。測試使用暫存檔案與替代的快取清理函式；不以正式安裝作為測試目標。維護與發布方式請參閱 [發布指南](./docs/RELEASING.md)，翻譯體例請參閱 [文字規範](./docs/LOCALIZATION_STYLE_GUIDE.md)。
+開發者可執行 `npm ci --ignore-scripts`、`node scripts/compare_dicts.js --rules-dir rules` 與 `npm test`，檢查詞庫、規則及執行期行為。GitHub Actions 在 macOS、Windows 與 Linux 執行回歸測試，並以官方公開映像檔（v2.36.0）驗證隔離重建與簽署前完整性；v2.42.0 已於本機實際應用程式完成資源掃描、注入與簽章驗證。測試使用暫存檔案與替代的快取清理函式；不以正式安裝作為測試目標。維護與發布方式請參閱 [發布指南](./docs/RELEASING.md)，翻譯體例請參閱 [文字規範](./docs/LOCALIZATION_STYLE_GUIDE.md)。
 
 v3.8.3 的 Windows 背景守護已另經六次自然排程觸發與重新啟動實機驗證，本版保留此設計。Windows Script Host 仍受組織政策與防毒軟體管理；專案無法保證所有產品與設定都不會攔截。若啟動檢查失敗，請查看排程結果及日誌，保留安全政策並改用手動安裝。
 

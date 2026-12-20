@@ -14,6 +14,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const https = require('https');
+const http = require('http');
 const child_process = require('child_process');
 const crypto = require('crypto');
 
@@ -119,18 +120,28 @@ function getLanguageServerCandidates() {
     return candidates;
 }
 
-async function findHttpsPort(ports) {
-    for (const port of ports) {
-        const ok = await new Promise(resolve => {
-            const req = https.get(`https://127.0.0.1:${port}/main.js`, { rejectUnauthorized: false, timeout: 1500 }, res => {
-                res.on('error', () => resolve(false));
-                res.resume();
-                resolve(res.statusCode === 200);
-            });
-            req.on('error', () => resolve(false));
-            req.on('timeout', () => { req.destroy(); resolve(false); });
+async function probeMainJs(url, isHttps, timeoutMs = 1500) {
+    const client = isHttps ? https : http;
+    const opts = isHttps ? { rejectUnauthorized: false, timeout: timeoutMs } : { timeout: timeoutMs };
+    return new Promise(resolve => {
+        const req = client.get(url, opts, res => {
+            res.on('error', () => resolve(false));
+            res.resume();
+            resolve(res.statusCode === 200);
         });
-        if (ok) return port;
+        req.on('error', () => resolve(false));
+        req.on('timeout', () => { req.destroy(); resolve(false); });
+    });
+}
+
+async function findWebPort(ports) {
+    for (const port of ports) {
+        if (await probeMainJs(`https://127.0.0.1:${port}/main.js`, true)) {
+            return { port, protocol: 'https' };
+        }
+        if (await probeMainJs(`http://127.0.0.1:${port}/main.js`, false)) {
+            return { port, protocol: 'http' };
+        }
     }
     return null;
 }
@@ -139,15 +150,18 @@ async function findActiveLanguageServer() {
     const candidates = getLanguageServerCandidates();
     if (candidates.length === 0) return null;
     for (const info of candidates) {
-        const httpsPort = await findHttpsPort(info.ports);
-        if (httpsPort) return { info, httpsPort };
+        const web = await findWebPort(info.ports);
+        if (web) return { info, httpsPort: web.port, protocol: web.protocol, origin: `${web.protocol}://127.0.0.1:${web.port}` };
     }
-    return { info: candidates[0], httpsPort: null };
+    return { info: candidates[0], httpsPort: null, protocol: null, origin: null };
 }
 
 function fetchUrl(url, timeoutMs = 15000) {
+    const isHttps = url.startsWith('https://');
+    const client = isHttps ? https : http;
+    const opts = isHttps ? { rejectUnauthorized: false, timeout: timeoutMs } : { timeout: timeoutMs };
     return new Promise((resolve, reject) => {
-        const req = https.get(url, { rejectUnauthorized: false, timeout: timeoutMs }, res => {
+        const req = client.get(url, opts, res => {
             if (res.statusCode !== 200) {
                 res.resume();
                 return reject(new Error(`HTTP ${res.statusCode} (${url})`));
@@ -165,16 +179,19 @@ function fetchUrl(url, timeoutMs = 15000) {
 
 function postJsonRpc(url, csrfToken, payload, timeoutMs = 8000) {
     const reqBody = typeof payload === 'string' ? payload : JSON.stringify(payload);
+    const isHttps = url.startsWith('https://');
+    const client = isHttps ? https : http;
     return new Promise((resolve, reject) => {
-        const req = https.request(url, {
+        const reqOpts = {
             method: 'POST',
-            rejectUnauthorized: false,
             timeout: timeoutMs,
             headers: {
                 'content-type': 'application/json',
                 'x-codeium-csrf-token': csrfToken
             }
-        }, res => {
+        };
+        if (isHttps) reqOpts.rejectUnauthorized = false;
+        const req = client.request(url, reqOpts, res => {
             const chunks = [];
             res.on('data', c => chunks.push(c));
             res.on('error', reject);
@@ -251,15 +268,15 @@ async function cmdPort() {
         process.exitCode = 1;
         return;
     }
-    const { info, httpsPort } = active;
+    const { info, httpsPort, origin } = active;
     console.log(`[+] 检测到 language_server.exe (PID: ${info.pid})`);
     console.log(`[+] 监听端口列表: ${info.ports.join(', ')}`);
     console.log(`[+] CSRF 令牌: ${info.csrfToken || '未找到'}`);
 
     if (httpsPort) {
-        console.log(`[+] Live Web/SPA 端口: https://127.0.0.1:${httpsPort}`);
+        console.log(`[+] Live Web/SPA 端口: ${origin || `https://127.0.0.1:${httpsPort}`}`);
     } else {
-        console.log(`[-] 未能连接至任何 HTTPS Web 端口`);
+        console.log(`[-] 未能连接至任何 HTTPS/HTTP Web 端口`);
         process.exitCode = 1;
     }
 }
@@ -279,9 +296,10 @@ async function cmdSearch(keyword, contextLen = 300) {
     const active = await requireActiveServer();
     if (!active) return;
     const { httpsPort } = active;
+    const baseUrl = active.origin || `https://127.0.0.1:${httpsPort}`;
 
-    console.log(`[*] 正在从 https://127.0.0.1:${httpsPort}/main.js 下载并搜索: "${keyword}"...`);
-    const js = await fetchUrl(`https://127.0.0.1:${httpsPort}/main.js`);
+    console.log(`[*] 正在从 ${baseUrl}/main.js 下载并搜索: "${keyword}"...`);
+    const js = await fetchUrl(`${baseUrl}/main.js`);
     console.log(`[*] main.js 大小: ${(js.length / 1024 / 1024).toFixed(2)} MB`);
 
     let matchCount = 0;
@@ -309,7 +327,8 @@ async function cmdSlice(startPos, length = 500) {
     const active = await requireActiveServer();
     if (!active) return;
 
-    const js = await fetchUrl(`https://127.0.0.1:${active.httpsPort}/main.js`);
+    const baseUrl = active.origin || `https://127.0.0.1:${active.httpsPort}`;
+    const js = await fetchUrl(`${baseUrl}/main.js`);
     console.log(js.slice(start, start + len));
 }
 
@@ -462,7 +481,8 @@ function isNaturalUiString(s) {
     if (!s || typeof s !== 'string') return false;
     const t = s.trim();
     if (t.length < 2 || t.length > 600) return false;
-    if (!/^[A-Z0-9\[]/.test(t)) return false;
+    const withoutLeadingPlaceholders = t.replace(/^(?:\{\d+\}\s*)+/, '');
+    if (!/^[A-Z0-9\[]/.test(withoutLeadingPlaceholders)) return false;
     if (!/[a-zA-Z]{2,}/.test(t)) return false;
     if (/^M[\s\d.-]/.test(t)) return false;
     if (/^(https?:|file:|mailto:|data:|chrome:|antigravity:|vscode:|ws:|wss:|go\/|b\/)/i.test(t)) return false;
@@ -604,6 +624,37 @@ function extractUiStringsFromBundle(js) {
     return extracted;
 }
 
+function extractUiStringsFromI18nCatalog(catalog, extracted = new Map()) {
+    if (!catalog || typeof catalog !== 'object' || Array.isArray(catalog)) {
+        return extracted;
+    }
+    for (const entry of Object.values(catalog)) {
+        const raw = entry && typeof entry.message === 'string' ? entry.message : '';
+        if (!raw) continue;
+        // 跳過 ICU 複數／選擇語法模板，避免將原始碼條件運算式寫入詞條基準
+        if (/^\{\s*[A-Z0-9_]+\s*,\s*(?:plural|select|selectordinal)\s*,/i.test(raw)) continue;
+
+        let hasPlaceholder = false;
+        let s = raw.replace(/\$(?:START|END)_[A-Z0-9_]+\$/g, () => {
+            hasPlaceholder = true;
+            return '';
+        });
+        let slot = 0;
+        const seenVars = new Map();
+        s = s.replace(/\$([A-Z0-9_]+)\$/g, (_m, name) => {
+            hasPlaceholder = true;
+            if (!seenVars.has(name)) seenVars.set(name, slot++);
+            return `{${seenVars.get(name)}}`;
+        });
+
+        s = normalizeUiText(s);
+        if (!isNaturalUiString(s)) continue;
+        if (!extracted.has(s)) extracted.set(s, new Set());
+        extracted.get(s).add(hasPlaceholder ? 'i18n:tpl' : 'i18n:plain');
+    }
+    return extracted;
+}
+
 function parseScanUiOptions(args) {
     const options = { updateBaseline: false, bundle: null, version: null };
     const seen = new Set();
@@ -638,6 +689,7 @@ async function cmdScanUi(args = []) {
     let appVersion = options.version || 'unknown';
     let js;
     let bundleSource;
+    let baseUrl = null;
     if (options.bundle) {
         if (!fs.statSync(options.bundle).isFile()) throw new Error('--bundle 必須指向本機 JavaScript 檔案');
         const raw = fs.readFileSync(options.bundle);
@@ -648,17 +700,31 @@ async function cmdScanUi(args = []) {
         const active = await requireActiveServer();
         if (!active) return;
         ({ info, httpsPort } = active);
+        baseUrl = active.origin || `https://127.0.0.1:${httpsPort}`;
         try {
-            const indexHtml = await fetchUrl(`https://127.0.0.1:${httpsPort}/`);
+            const indexHtml = await fetchUrl(`${baseUrl}/`);
             const verMatch = indexHtml.match(/"appVersion"\s*:\s*"([^"]+)"/);
             if (verMatch) appVersion = verMatch[1];
         } catch (e) {
             console.warn(`[提醒] 無法取得用戶端版本：${e.message}`);
         }
-        console.log(`[*] 正在從用戶端 v${appVersion} 的 https://127.0.0.1:${httpsPort}/main.js 擷取靜態介面與工具提示字串...`);
-        js = await fetchUrl(`https://127.0.0.1:${httpsPort}/main.js`);
+        console.log(`[*] 正在從用戶端 v${appVersion} 的 ${baseUrl}/main.js 擷取靜態介面與工具提示字串...`);
+        js = await fetchUrl(`${baseUrl}/main.js`);
     }
     const extracted = extractUiStringsFromBundle(js);
+    if (!options.bundle && baseUrl) {
+        try {
+            const i18nRaw = await fetchUrl(`${baseUrl}/i18n/en.json`, 8000);
+            if (i18nRaw && i18nRaw.trimStart().startsWith('{')) {
+                const i18nCatalog = JSON.parse(i18nRaw);
+                const before = extracted.size;
+                extractUiStringsFromI18nCatalog(i18nCatalog, extracted);
+                console.log(`[√] 偵測到官方 i18n 詞庫（/i18n/en.json：${Object.keys(i18nCatalog).length} 條），合併去重後新增擷取 ${extracted.size - before} 條。`);
+            }
+        } catch (e) {
+            console.log(`[i] 未取得 /i18n/en.json（舊版用戶端可忽略）：${e.message}`);
+        }
+    }
     if (extracted.size === 0) throw new Error('未擷取到介面字串，已中止掃描以保留既有基準');
 
     // 本機模式只讀取靜態資料，不探測伺服器或使用登入權杖。
@@ -899,6 +965,7 @@ module.exports = {
     normalizeUiText,
     isNaturalUiString,
     extractUiStringsFromBundle,
+    extractUiStringsFromI18nCatalog,
     parseScanUiOptions,
     getMarketplaceCacheRoot
 };

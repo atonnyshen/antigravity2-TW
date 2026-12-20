@@ -1,5 +1,18 @@
 # 更新紀錄
 
+## 3.11.0 — 2026-12-20
+
+### Antigravity v2.42.0 適配與上游 `v2.41.3_002` 合併
+
+- **v2.42.0 介面與官方 i18n 詞庫擴充**：對齊本機實裝的 Antigravity `v2.42.0` 桌面端資源（`language_server` 改以明文 HTTP 提供 `/main.js` 與官方 `/i18n/en.json`，共 `7,311` 筆原始鍵、`5,576` 條獨立訊息），並同步上游 `qqxpee/antigravity2-cn`（至 `v2.41.3_002`、`4cd9ce4`）。新增 `dicts/page_v242.json` 與 `dicts_tw/page_v242.json`（淨收錄 **`1,004`** 條：含上游 `v2.39.0`–`v2.41.3` 缺漏詞條與 `v2.42.0` 新增多詞 UI 文案，涵蓋遠端控制配對碼、顯示語言設定、瀏覽器／電腦操作、語音聽寫錯誤訊息與外掛套裝更新等），繁體中文全數通過 `compare_dicts.js --rules-dir rules` 與台灣 IT 術語檢查。
+- **語義修正與市集全量覆蓋**：併入上游 PR #77，將上下文視窗剩餘空間標籤 `Free` 由「免費」改為「可用」（簡繁同步），並將 `dicts_tw/common.json` 殘留的 2 處「勾點」改為 `Hook`。重新掃描本機外掛程式與 MCP 市集（`161` 項，較基準 `118` 項新增 `44` 項、變更 `3` 項、移除 `1` 項），將 `47` 項未翻譯描述全數補齊至 `dicts/page_mcp_knowledge.json` 與 `dicts_tw/page_mcp_knowledge.json`（涵蓋上游 `34` 項與 `13` 項全新項目：`cad`、`earth-science`、`google-health-developer`、`human-robot-interaction`、`robotics-hardware-design`、`robotics-overview`、`robotics-planning-and-control`、`robotics-simulation`、`alize`、`framer`、`lawstronaut`、`mint`、`mozark`），並更新 `scripts/marketplace_catalog_baseline.json` 至 `161` 項。
+- **宣告式動態規則、分段 JSX 與作用域隔離**：於 `rules/runtime_rules.json` 擴充至 `353` 條動態規則（納入上游 `v2.39.0`–`v2.41.3` 規則與 `v2.42.0` ICU 複數模板規則，並清理 3 條與既有規則重複的失效規則）；於 `src/rules_schema.js` 與 `src/preload_runtime.js` 新增含遞迴深度保護的 `exactOrDynamic` 轉換，讓 `banked-reset-expires-days-with-prefix` 同步翻譯前置字串。於 `translateContextualText` 以 `valNorm` 優先比對順序移入上游 `v2.39.0`–`v2.40.0` 分段 JSX 與上下文限定規則（AI 點數提示、`Authentication`、`Dictation`、`Confirmation`、`Relaunch`、`Snoozed`、`Tomorrow`、`Unverified`、`Granted`、`Mentioned`、`Collapse`、`Member`、`Private`/`Shared`、`project-invite-row-*`、`rewind-request-step`）。
+- **診斷工具升級與回歸測試**：`scripts/dev_tool.js` 新增明文 HTTP 連線備援（`findWebPort`／`fetchUrl`／`postJsonRpc`），並併入上游 `extractUiStringsFromI18nCatalog` 以合併掃描 `/i18n/en.json`。確認 `v2.42.0` 已移除 `dist/computer/hud*.js`，引擎會自動跳過缺檔。新增 `test/ui242.test.js` 涵蓋繁簡雙語、動態複數規則、分段上下文、嚴格隔離反例與 `extractUiStringsFromI18nCatalog` 單元測試，並提升純翻譯包最低相容引擎版本至 `3.11.0`。
+
+### 升級方式
+
+**請下載本版 GitHub 發布頁的 Source code (zip)，完整解壓縮後重新執行安裝器並同步背景守護。** 本版包含 `src/preload_runtime.js`、`src/rules_schema.js` 與 `scripts/dev_tool.js` 更新，純翻譯資料包無法單獨升級引擎程式碼。完成後請完整結束（`Cmd+Q`）並重新啟動 Antigravity 以載入新版套件。
+
 ## 3.10.1 — 2026-12-06
 
 ### v2.38.0 分段 JSX、API 金鑰超連結與動態佔位符補強

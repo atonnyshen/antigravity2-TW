@@ -1597,7 +1597,7 @@ test('icon fallbacks clean up after the icon class is removed and keep accessibl
 
     const icon = add('<span class="google-symbols">comment</span>');
     const buttons = add('<button><span class="google-symbols">comment</span></button><button><span class="google-symbols" aria-hidden="true">comment</span></button>');
-    const labels = add('<button aria-label="Label for Foo">a</button><button aria-label="Open the Swarm UI">b</button><button aria-label="Open Settings">c</button>');
+    const labels = add('<button aria-label="Label for Foo">a</button><button aria-label="Open the Control Deck">b</button><button aria-label="Open Settings">c</button>');
     const ellipsis = add('<span>Show 3 more results…</span><button title="Show 3 more…">x</button>');
     await pause();
 
@@ -1620,7 +1620,7 @@ test('icon fallbacks clean up after the icon class is removed and keep accessibl
     // 屬性：既有規則照常生效；代入的片段是完整英文片語時保留原文，不拼成中英夾雜
     const [labelFor, swarm, open] = labels.querySelectorAll('button');
     assert.equal(labelFor.getAttribute('aria-label'), 'Foo 的標籤');
-    assert.equal(swarm.getAttribute('aria-label'), 'Open the Swarm UI');
+    assert.equal(swarm.getAttribute('aria-label'), 'Open the Control Deck');
     assert.equal(open.getAttribute('aria-label'), '開啟設定');
 
     // 原文用單一字元的「…」時，譯文也用「…」
@@ -1828,7 +1828,7 @@ test('v2.35.1 split-node sentences, Show N more variants, attribute phrases and 
         <button id="more-sub">Show 2 more subagents</button>
         <button id="more-all">+4 more (Show all)</button>
         <p id="links"><a>Privacy Policy</a> <a>Terms of Service</a></p>
-        <button id="attr-phrase" aria-label="Open the Swarm UI" title="Add to chat input">x</button>
+        <button id="attr-phrase" aria-label="Open the Control Deck" title="Add to chat input">x</button>
         <button id="attr-name" aria-label="Open Settings" title="Close Foo">y</button>
         <div class="agy-aux-tab"><div id="swarm-tab" class="agy-aux-tab-title" title="Swarm">Swarm</div></div>
         <div data-testid="conversation-row-history"><span id="history-title" class="truncate text-left">Settings</span></div>
@@ -1868,7 +1868,7 @@ test('v2.35.1 split-node sentences, Show N more variants, attribute phrases and 
     // 兩個並排連結之間的空白是分隔用的，不能收掉
     assert.equal(text('links'), '隱私權政策 服務條款');
     // 「動詞＋冠詞／介系詞」片語保留原文，避免「開啟 the Swarm UI」；一般「動詞＋名稱」照常翻譯
-    assert.equal(doc.getElementById('attr-phrase').getAttribute('aria-label'), 'Open the Swarm UI');
+    assert.equal(doc.getElementById('attr-phrase').getAttribute('aria-label'), 'Open the Control Deck');
     assert.equal(doc.getElementById('attr-phrase').getAttribute('title'), 'Add to chat input');
     assert.equal(doc.getElementById('attr-name').getAttribute('aria-label'), '開啟設定');
     assert.equal(doc.getElementById('attr-name').getAttribute('title'), '關閉 Foo');
@@ -1882,7 +1882,7 @@ test('v2.35.1 split-node sentences, Show N more variants, attribute phrases and 
     assert.equal(tx('Antigravity needs both to use your computer.'), 'Antigravity 需要這兩項權限才能操作您的電腦。');
     assert.equal(tx('Relaunch Antigravity to finish Screen Recording.'), '請重新啟動 Antigravity 以完成「螢幕錄製」設定。');
     assert.equal(tx('Agents created by this automation run in a dedicated project with its own permissions. You can change the permissions in the project settings page.'),
-        '此自動化建立的代理會在專用的專案中執行，並擁有獨立權限。您可以在專案設定頁面中變更權限。');
+        '此自動化建立的代理會在專用專案中執行，並擁有獨立權限。您可以在專案設定頁面中變更權限。');
     assert.equal(tx('1 tool'), '1 個工具');
     assert.equal(tx('5 tools · sign in for more'), '5 個工具 · 登入以取得更多');
     assert.equal(tx('See go/sidecars: https://example.com/x'), '請參閱 go/sidecars：https://example.com/x');
